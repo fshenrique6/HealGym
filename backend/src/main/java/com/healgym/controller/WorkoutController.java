@@ -164,96 +164,29 @@ public class WorkoutController extends BaseController {
     return tempo instanceof Number ? ((Number) tempo).doubleValue() : 60;
   }
 
+  /**
+   * O corpo sem {@code foco} era o gerador antigo. Ele gravava um treino fora da rotina e da
+   * trava de uma sessão por vez. A interface não chama mais esse caminho; fichas já salvas
+   * continuam abrindo pelo motor que as criou. Treino avulso segue com {@code foco}.
+   */
+  static void exigirGeradorAtual(Map<String, Object> body) {
+    if (body == null || !body.containsKey("foco")) {
+      throw new ApiException(
+          410,
+          Json.obj(
+              "message",
+              "O gerador antigo não está mais disponível. Monte a rotina ou escolha um treino avulso."));
+    }
+  }
+
   @PostMapping("/generate")
   public ResponseEntity<Object> generate(HttpServletRequest request) {
     User user = auth.authenticate(request);
 
     try {
       Map<String, Object> body = body(request);
-      if (body.containsKey("foco")) {
-        return gerarAvulso(user, body);
-      }
-      Object tempoBruto = body.get("tempoDisponivel");
-
-      double tempoDisponivel = Js.toNumber(tempoBruto);
-      if (!Js.truthy(tempoBruto) || tempoDisponivel < 30 || tempoDisponivel > 120) {
-        throw message(400, "Tempo disponível deve estar entre 30 e 120 minutos");
-      }
-
-      WorkoutGenerator.Resolved resolved = WorkoutGenerator.resolveGrupamentoGeracao(body);
-      if (resolved.error != null) {
-        throw message(400, resolved.error);
-      }
-
-      String grupamento = resolved.grupamento;
-      String letraTreino = resolved.letra;
-
-      if (!WorkoutGenerator.WORKOUT_GROUPS.contains(grupamento)) {
-        throw message(400, "Grupamento muscular inválido");
-      }
-
-      if (Double.isNaN(tempoDisponivel)) {
-        throw new IllegalArgumentException(
-            "Workout validation failed: tempoDisponivel: Cast to Number failed for value "
-                + "\""
-                + Js.toStr(tempoBruto)
-                + "\" (type "
-                + (tempoBruto instanceof String ? "string" : "object")
-                + ") at path \"tempoDisponivel\"");
-      }
-
-      int variante = 0;
-      if ("FULL_BODY".equals(grupamento)) {
-        int anteriores = 0;
-        for (Document anterior : workouts.findByUser(user.getId(), 200)) {
-          if ("FULL_BODY".equals(anterior.get("grupamento"))) {
-            anteriores++;
-          }
-        }
-        variante = anteriores % 2;
-      }
-
-      PrescricaoPerfil.Configuracao cfg = prescricao(user);
-      PreferenciasTreino preferencias = rotinas.perfilAtual(user).preferencias;
-      WorkoutGenerator.Metadata metadata = WorkoutGenerator.gerarMetadados(grupamento, letraTreino);
-      String modo = cfg.modo;
-      WorkoutGenerator.Session session =
-          WorkoutGenerator.montar(
-              grupamento, tempoDisponivel, cfg.rank, modo, seed(user), variante, preferencias);
-      String titulo =
-          "FULL_BODY".equals(grupamento)
-              ? metadata.titulo + " — Sessão " + (variante + 1)
-              : metadata.titulo;
-      Object tipoDivisao = body.get("tipoDivisao");
-
-      Date now = new Date();
-      Document workout =
-          new Document("_id", new ObjectId())
-              .append("user", user.getId())
-              .append("titulo", titulo)
-              .append("grupamento", grupamento)
-              .append("objetivo", WorkoutGenerator.rotuloModo(modo) + ". " + metadata.objetivo)
-              .append("modo", modo)
-              .append("tipoDivisao", WorkoutGenerator.DIVISOES.contains(tipoDivisao) ? tipoDivisao : null)
-              .append("letraTreino", letraTreino)
-              .append("variante", "FULL_BODY".equals(grupamento) ? variante + 1 : null)
-              .append("tempoDisponivel", tempoDisponivel)
-              .append("duracaoEstimadaMinutos", session.duracaoEstimadaMinutos)
-              .append(
-                  "duracaoObservacao",
-                  "Estimativa. A duração real depende do ritmo de execução.")
-              .append("exercicios", new ArrayList<Object>(session.exercicios))
-              .append("resumo", session.resumo)
-              .append("cobertura", session.cobertura)
-              .append("observacoes", session.observacoes)
-              .append("realizado", false)
-              .append("createdAt", now)
-              .append("updatedAt", now)
-              .append("__v", 0);
-
-      workouts.insert(workout);
-
-      return json(201, Json.obj("success", true, "data", workout));
+      exigirGeradorAtual(body);
+      return gerarAvulso(user, body);
     } catch (ApiException e) {
       throw e;
     } catch (Exception e) {

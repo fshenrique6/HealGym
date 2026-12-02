@@ -26,6 +26,7 @@ import { execucaoConfirmaAquecimento, execucaoConfirmaPayload } from '../utils/c
 import { orientacaoDeCarga, seriesPreparatorias, textoAquecimento } from '../utils/orientacaoFicha';
 import { simplificarTexto } from '../utils/rotina';
 import DetalhesExercicio from './treino/DetalhesExercicio';
+import VerExecucao from './treino/VerExecucao';
 import RotuloDestaque from './treino/RotuloDestaque';
 import { CURVA } from './treino/movimento';
 import {
@@ -1025,6 +1026,7 @@ const ExecucaoTreinoPage = () => {
                   </ProximoDiscreto>
                 )}
                 <AcoesExecucao>
+                  <VerExecucao exercicio={exercicio} variante="acao" />
                   <BotaoAcao
                     type="button"
                     aria-expanded={painelAtual === 'series'}
@@ -1307,6 +1309,7 @@ function ResumoSessao({
         icone={<FiAlertCircle />}
         tipo="confirmar"
         rotuloConfirmar="Finalizar treino"
+        linhaUnica
         confirmarDesabilitado={processando}
         onConfirmar={onFinalizar}
         onCancelar={onCancelarConfirmacao}

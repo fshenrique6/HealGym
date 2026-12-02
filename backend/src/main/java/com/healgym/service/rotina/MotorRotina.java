@@ -25,6 +25,8 @@ import java.util.Set;
 public final class MotorRotina {
 
   public static final int VERSAO = 2;
+  /** Abaixo desta folga, a diferença entre o tempo informado e a estimativa não vira explicação. */
+  static final int FOLGA_EXPLICITA_MIN = 10;
   public static final int MAX_AJUSTES = 30;
   public static final int MAX_VARIACAO = 1000;
   public static final int MAX_ALTERNATIVAS = 6;
@@ -434,6 +436,7 @@ public final class MotorRotina {
             seed,
             Math.max(0, variante / modelos.length));
     AquecimentoSessao.aplicar(sessao.itens, sessao.minutos, p);
+    sessao.notaDuracao = notaDaSessao(minutos, sessao);
     Map<String, Object> mapa = sessaoComoMapa(sessao, 1, p);
     mapa.put("focoPedido", foco);
     return mapa;
@@ -460,6 +463,9 @@ public final class MotorRotina {
     mapa.put("modelo", sessao.modelo.codigo);
     mapa.put("minutos", sessao.minutos);
     mapa.put("duracaoEstimadaMinutos", sessao.duracaoMinutos());
+    if (sessao.notaDuracao != null) {
+      mapa.put("notaDuracao", sessao.notaDuracao);
+    }
     mapa.put("totalSeries", totalSeries);
     mapa.put("exercicios", exercicios);
     mapa.put("cobertura", CoberturaMuscular.calcular(grupamento, sessao.itens));
@@ -507,6 +513,7 @@ public final class MotorRotina {
       this.gruposDescobertos = gruposDescobertos(volume, perfil);
       this.avisos = avisos(perfil, sessoes, volume);
       this.mensagens = mensagens(perfil, sessoes, volume);
+      aplicarNotaDeDuracao(this.mensagens, sessoes);
       this.explicacao = ExplicacaoRotina.gerar(perfil, estrutura, sessoes, agenda, sequencia);
       this.assinatura = assinar(this);
     }
@@ -569,6 +576,15 @@ public final class MotorRotina {
       mapa.put("explicacao", explicacao);
       mapa.put("avisos", new ArrayList<>(avisos));
       mapa.put("mensagens", copiarMensagens(mensagens));
+      String nota = null;
+      for (Map<String, Object> mensagem : mensagens) {
+        if ("tempo_disponivel".equals(mensagem.get("codigo")) && mensagem.get("resumo") instanceof String) {
+          nota = (String) mensagem.get("resumo");
+        }
+      }
+      if (nota != null) {
+        mapa.put("notaDuracao", nota);
+      }
       mapa.put("variacao", variacao);
       mapa.put("ajustes", ajustes);
       mapa.put("assinatura", assinatura);
@@ -656,6 +672,75 @@ public final class MotorRotina {
   }
 
   /**
+   * O tempo informado é disponibilidade máxima. Quando a sessão adequada fica pelo menos
+   * {@link #FOLGA_EXPLICITA_MIN} minutos abaixo, a prévia explica isso. Corte por tempo,
+   * estouro da estimativa ou um aviso que já pede para ajustar a duração não recebem este texto.
+   */
+  static String notaDoPrograma(int minutosPedidos, List<MontadorSessao.Sessao> sessoes) {
+    if (!cabeExplicarDuracao(minutosPedidos, sessoes)) {
+      return null;
+    }
+    int menor = Integer.MAX_VALUE;
+    int maior = 0;
+    for (MontadorSessao.Sessao sessao : sessoes) {
+      int estimada = sessao.duracaoMinutos();
+      menor = Math.min(menor, estimada);
+      maior = Math.max(maior, estimada);
+    }
+    String duracao =
+        menor == maior
+            ? "em cerca de " + menor + " minutos"
+            : "entre " + menor + " e " + maior + " minutos";
+    return "Você informou até "
+        + minutosPedidos
+        + " minutos, e esse é o máximo disponível. A sessão adequada para este perfil fica "
+        + duracao
+        + ". O treino não é alongado para ocupar todo esse tempo.";
+  }
+
+  static String notaDaSessao(int minutosPedidos, MontadorSessao.Sessao sessao) {
+    if (!cabeExplicarDuracao(minutosPedidos, List.of(sessao))) {
+      return null;
+    }
+    return "Estimativa de "
+        + sessao.duracaoMinutos()
+        + " minutos. Os "
+        + minutosPedidos
+        + " minutos informados são o máximo disponível; o treino não é alongado para ocupar esse tempo.";
+  }
+
+  private static boolean cabeExplicarDuracao(int minutosPedidos, List<MontadorSessao.Sessao> sessoes) {
+    if (minutosPedidos <= 0 || sessoes.isEmpty()) {
+      return false;
+    }
+    int maior = 0;
+    for (MontadorSessao.Sessao sessao : sessoes) {
+      if (sessao.segundos() > sessao.minutos * 60L || !sessao.removidosPorTempo.isEmpty()) {
+        return false;
+      }
+      maior = Math.max(maior, sessao.duracaoMinutos());
+    }
+    return minutosPedidos - maior >= FOLGA_EXPLICITA_MIN;
+  }
+
+  private static void aplicarNotaDeDuracao(
+      List<Map<String, Object>> mensagens, List<MontadorSessao.Sessao> sessoes) {
+    boolean explica = false;
+    for (Map<String, Object> mensagem : mensagens) {
+      if ("tempo_disponivel".equals(mensagem.get("codigo"))) {
+        explica = true;
+      }
+    }
+    if (!explica || sessoes.isEmpty()) {
+      return;
+    }
+    int minutos = sessoes.get(0).minutos;
+    for (MontadorSessao.Sessao sessao : sessoes) {
+      sessao.notaDuracao = notaDaSessao(minutos, sessao);
+    }
+  }
+
+  /**
    * Classificação para a prévia. O texto longo continua em {@code avisos}; aqui só entra o que a
    * tela deve tratar de forma diferente. Regras internas do motor não viram mensagem.
    */
@@ -736,6 +821,16 @@ public final class MotorRotina {
               "observacao",
               "A estimativa passa do tempo escolhido.",
               "duracao"));
+    }
+    String nota = notaDoPrograma(p.minutos, sessoes);
+    boolean jaExplicaTempo = false;
+    for (Map<String, Object> mensagem : lista) {
+      if ("duracao".equals(mensagem.get("acao"))) {
+        jaExplicaTempo = true;
+      }
+    }
+    if (nota != null && !jaExplicaTempo) {
+      lista.add(mensagem("tempo_disponivel", "observacao", nota, null));
     }
     return lista;
   }

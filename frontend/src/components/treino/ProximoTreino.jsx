@@ -100,6 +100,7 @@ const ProximoTreino = ({ rotina, estado, onIniciar, onAbrir, iniciando }) => {
           {iniciando ? 'Abrindo…' : rotulo}
         </BotaoPrimario>
       </Acoes>
+      {sessao.notaDuracao && <Nota>{sessao.notaDuracao}</Nota>}
       <Nota>A duração real depende do seu ritmo entre as séries.</Nota>
     </Destaque>
   );

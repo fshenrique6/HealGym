@@ -620,7 +620,7 @@ public final class RotinaServico {
    * Impede executar ou concluir uma sessão fora da ordem persistida. Enquanto a rotina ativa
    * tiver uma próxima sessão, só ela pode receber execução — inclusive contra outra programação
    * semanal. Sem essa próxima, vale a ordem gravada da própria ficha. Treino concluído e avulso
-   * não entram na trava.
+   * não entram na trava. Ficha do gerador antigo é barrada em {@link #barrarGeradorAntigo}.
    */
   public void exigirSequencia(User usuario, Document treino) {
     validarSequencia(usuario, treino, false, new Panorama());
@@ -628,10 +628,13 @@ public final class RotinaServico {
 
   /**
    * Aplica {@link #exigirSequencia} e reserva, de forma atômica, a única execução sequencial
-   * aberta do usuário. Repetir a reserva do mesmo treino é permitido.
+   * aberta do usuário. Repetir a reserva do mesmo treino é permitido. Treino avulso continua
+   * fora da trava. Treino do gerador antigo não.
    */
   public void reservarExecucao(User usuario, Document treino) {
-    validarSequencia(usuario, treino, true, new Panorama());
+    Panorama panorama = new Panorama();
+    validarSequencia(usuario, treino, true, panorama);
+    barrarGeradorAntigo(usuario, treino, true, panorama);
   }
 
   /** Solta a reserva deste treino. Não altera realizado, não apaga ficha e não apaga execução. */
@@ -752,6 +755,7 @@ public final class RotinaServico {
   private void anotarCom(User usuario, Document treino, Panorama panorama) {
     try {
       validarSequencia(usuario, treino, false, panorama);
+      barrarGeradorAntigo(usuario, treino, false, panorama);
       treino.put("execucaoPermitida", true);
     } catch (ApiException e) {
       treino.put("execucaoPermitida", false);
@@ -910,11 +914,56 @@ public final class RotinaServico {
     return fraseConclusao(nome);
   }
 
+  private static String textoNota(Object valor) {
+    if (!(valor instanceof String)) {
+      return null;
+    }
+    String texto = ((String) valor).trim();
+    return texto.isEmpty() ? null : texto;
+  }
+
   private static boolean sequencial(Document treino) {
     return (treino.get("rotinaId") instanceof ObjectId && treino.get("rotinaCodigo") instanceof String)
         || (treino.get("programaChave") instanceof String
             && treino.get("programaCodigo") instanceof String
             && treino.get("programaOrdem") instanceof Number);
+  }
+
+  /** Treino avulso do motor atual. O gerador antigo não marca a ficha assim. */
+  private static boolean avulso(Document treino) {
+    return "AVULSO".equals(treino.get("tipoDivisao"));
+  }
+
+  /**
+   * Ficha sem rotina, sem programa e sem a marca de avulso veio do gerador antigo. Ela não cria
+   * uma segunda execução enquanto a rotina tem sessão liberada, e também ocupa a trava única
+   * quando não há rotina. A exclusão continua pelo caminho anterior: este método não é chamado
+   * por {@link #podeExcluir}.
+   */
+  private void barrarGeradorAntigo(
+      User usuario, Document treino, boolean reservar, Panorama panorama) {
+    if (Boolean.TRUE.equals(treino.get("realizado")) || sequencial(treino) || avulso(treino)) {
+      return;
+    }
+    Document ativa = panorama.ativa(usuario);
+    String proxima = ativa == null ? null : panorama.proxima(usuario, ativa);
+    if (proxima != null) {
+      throw conflito("sessao_bloqueada", mensagemBloqueio(ativa, proxima));
+    }
+    ObjectId este = treino.get("_id") instanceof ObjectId ? treino.getObjectId("_id") : null;
+    ObjectId ocupante = panorama.ocupante(usuario, este);
+    if (ocupante != null && !ocupante.equals(este)) {
+      throw conflito("sessao_em_andamento", panorama.mensagemOcupante(usuario, ocupante));
+    }
+    if (!reservar) {
+      return;
+    }
+    if (este == null || !armazem.reivindicarExecucao(usuario.getId(), este)) {
+      throw conflito(
+          "sessao_em_andamento",
+          "Há outro treino em andamento. Conclua esse treino antes de iniciar outro.");
+    }
+    treino.put("sequenciaAberta", usuario.getId());
   }
 
   private static String proximaDoPrograma(List<Document> irmaos) {
@@ -1106,7 +1155,8 @@ public final class RotinaServico {
       observacoes.addAll((List<Object>) sessao.get("avisos"));
     }
     String codigo = String.valueOf(sessao.get("codigo"));
-    return new Document("_id", new ObjectId())
+    Document ficha =
+        new Document("_id", new ObjectId())
         .append("user", usuario)
         .append("titulo", sessao.get("nome") + " · " + sessao.get("focoRotulo"))
         .append("grupamento", grupamento)
@@ -1133,6 +1183,11 @@ public final class RotinaServico {
         .append("createdAt", agora)
         .append("updatedAt", agora)
         .append("__v", 0);
+    String nota = textoNota(sessao.get("notaDuracao"));
+    if (nota != null) {
+      ficha.append("notaDuracao", nota);
+    }
+    return ficha;
   }
 
   // ---------------------------------------------------------------- treino avulso
@@ -1173,7 +1228,8 @@ public final class RotinaServico {
     if (sessao.get("avisos") instanceof List) {
       observacoes.addAll((List<Object>) sessao.get("avisos"));
     }
-    return new Document("_id", new ObjectId())
+    Document ficha =
+        new Document("_id", new ObjectId())
         .append("user", usuario.getId())
         .append("titulo", "Treino avulso · " + focoRotulo)
         .append("grupamento", grupamento)
@@ -1198,6 +1254,11 @@ public final class RotinaServico {
         .append("createdAt", agora)
         .append("updatedAt", agora)
         .append("__v", 0);
+    String nota = textoNota(sessao.get("notaDuracao"));
+    if (nota != null) {
+      ficha.append("notaDuracao", nota);
+    }
+    return ficha;
   }
 
   /** Perfil usado para trocas em treinos criados por uma rotina: o mesmo da criação. */

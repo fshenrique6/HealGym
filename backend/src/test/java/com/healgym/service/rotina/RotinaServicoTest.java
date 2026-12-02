@@ -861,7 +861,11 @@ class RotinaServicoTest {
     armazem.guardar(antiga);
     falha(409, () -> servico.reservarExecucao(usuario, antiga));
 
-    Document avulso = new Document("_id", new ObjectId()).append("user", usuario.getId()).append("realizado", false);
+    Document avulso =
+        new Document("_id", new ObjectId())
+            .append("user", usuario.getId())
+            .append("tipoDivisao", "AVULSO")
+            .append("realizado", false);
     armazem.guardar(avulso);
     servico.reservarExecucao(usuario, avulso);
 
@@ -1198,6 +1202,68 @@ class RotinaServicoTest {
     PerfilInterpretado perfil = servico.perfilDaRotina(usuario, rotina.getObjectId("_id"));
     assertEquals("hipertrofia", perfil.objetivo);
     assertEquals(List.of("acima_cabeca"), perfil.preferencias.limitacoes);
+  }
+
+  @Test
+  void geradorAntigoNaoFuraARotinaEAvulsoContinua() {
+    User usuario = intermediario();
+    salvarPadrao(usuario);
+    servico.iniciar(usuario, "A");
+
+    Document legado =
+        new Document("_id", new ObjectId())
+            .append("user", usuario.getId())
+            .append("titulo", "Peito")
+            .append("grupamento", "PEITO")
+            .append("tipoDivisao", "ABC")
+            .append("realizado", false);
+    armazem.guardar(legado);
+    ApiException bloqueio = falha(409, () -> servico.reservarExecucao(usuario, legado));
+    assertEquals("sessao_bloqueada", bloqueio.getBody().get("codigo"));
+    assertTrue(String.valueOf(bloqueio.getBody().get("message")).contains("Treino A"));
+    servico.anotarSequencia(usuario, legado);
+    assertEquals(false, legado.get("execucaoPermitida"));
+    assertEquals(true, servico.podeExcluir(usuario, legado));
+
+    Document avulso = servico.treinoAvulso(usuario, "superior", 45, 0, new Date(agora.get()));
+    armazem.guardar(avulso);
+    servico.reservarExecucao(usuario, avulso);
+    assertNull(avulso.get("sequenciaAberta"));
+
+    User solto = usuario("hipertrofia", "de_1_a_2_anos", "semanal_3_4", 4, 60);
+    Document antigo =
+        new Document("_id", new ObjectId())
+            .append("user", solto.getId())
+            .append("grupamento", "COSTAS")
+            .append("realizado", false);
+    Document segundo =
+        new Document("_id", new ObjectId())
+            .append("user", solto.getId())
+            .append("grupamento", "PERNAS")
+            .append("realizado", false);
+    armazem.guardar(antigo);
+    armazem.guardar(segundo);
+    servico.reservarExecucao(solto, antigo);
+    assertEquals(solto.getId(), antigo.get("sequenciaAberta"));
+    falha(409, () -> servico.reservarExecucao(solto, segundo));
+    salvarPadrao(solto);
+    ApiException emAndamento = falha(409, () -> servico.iniciar(solto, "A"));
+    assertEquals("sessao_em_andamento", emAndamento.getBody().get("codigo"));
+  }
+
+  @Test
+  void rotinaDe120MinutosAindaSalvaEIniciaComADuracaoEstimada() {
+    User usuario = usuario("hipertrofia", "mais_de_5_anos", "semanal_5_mais", 6, 120);
+    Document rotina = salvarPadrao(usuario);
+    assertNotNull(rotina.get("assinatura"));
+    Map<String, Object> inicio = servico.iniciar(usuario, "A");
+    assertEquals(true, inicio.get("criado"));
+    Document treino = treino(usuario, (ObjectId) inicio.get("treinoId"));
+    assertEquals("ROTINA", treino.get("tipoDivisao"));
+    int estimada = ((Number) treino.get("duracaoEstimadaMinutos")).intValue();
+    assertTrue(estimada < 120, "a sessão não ocupa os 120 minutos: " + estimada);
+    assertTrue(String.valueOf(treino.get("notaDuracao")).contains("máximo disponível"));
+    servico.reservarExecucao(usuario, treino);
   }
 
   private static Document fichaPrograma(

@@ -11,6 +11,7 @@ import {
   divisaoCurta,
   listaDeDias,
   resumoDaProgramacao,
+  explicacaoDeDuracao,
   mensagemDeErro,
   oQueVaiMudar,
   separarMensagens,
@@ -27,6 +28,7 @@ import {
   avisoBloqueio,
   resumirExplicacoes,
   idDaSessaoAberta,
+  idDoInicio,
   sessaoLiberada,
   resumoProgresso,
   simplificarTexto,
@@ -623,6 +625,20 @@ test('busca de exercícios ignora acentos, duplicados e a seleção atual', () =
   assert.equal(filtrarExercicios(catalogo, 'rosca', []).length, 1);
 });
 
+test('o início da sessão lê treinoId e reaproveita o mesmo identificador', () => {
+  const id = '6b0f36058621ae3267aeecf9';
+  const criado = { success: true, data: { treinoId: id, criado: true } };
+  const repetido = { success: true, data: { treinoId: id, criado: false } };
+  assert.equal(idDoInicio(criado), id);
+  assert.equal(idDoInicio(repetido), id);
+  assert.equal(idDoInicio({ data: { _id: id } }), id);
+  assert.equal(idDoInicio({ data: { treino: { _id: id } } }), id);
+  assert.equal(idDoInicio({ data: { treinoId: { $oid: id } } }), id);
+  assert.equal(idDoInicio({ data: { treinoId: 'curto' } }), '');
+  assert.equal(idDoInicio({ data: {} }), '');
+  assert.equal(idDoInicio(null), '');
+});
+
 test('sessão aberta só é reconhecida pelo identificador persistido', () => {
   assert.equal(idDaSessaoAberta({ sessoes: [{ codigo: 'A' }] }, 'A'), null);
   assert.equal(
@@ -848,4 +864,17 @@ test('resumo da prévia fica curto para todas as divisões e organizações', ()
   assert.equal(unico.titulo, 'Força · 1 treino');
   assert.equal(unico.divisao, 'Corpo inteiro');
   assert.equal(unico.organizacao, 'Dias definidos');
+  assert.equal(explicacaoDeDuracao({}), '');
+  assert.equal(
+    explicacaoDeDuracao({
+      mensagens: [
+        { codigo: 'fora_tempo', resumo: 'Panturrilhas ficaram de fora.' },
+        {
+          codigo: 'tempo_disponivel',
+          resumo: ' Você informou até 120 minutos. A sessão adequada fica em cerca de 48 minutos. ',
+        },
+      ],
+    }),
+    'Você informou até 120 minutos. A sessão adequada fica em cerca de 48 minutos.',
+  );
 });

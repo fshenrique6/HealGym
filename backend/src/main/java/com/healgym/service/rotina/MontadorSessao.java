@@ -33,6 +33,8 @@ final class MontadorSessao {
     final List<String> removidosPorTempo = new ArrayList<>();
     final List<String> vagasSemExercicio = new ArrayList<>();
     final List<String> reservas = new ArrayList<>();
+    /** Explicação quando a sessão adequada é mais curta que o tempo máximo informado. */
+    String notaDuracao;
 
     Sessao(String codigo, ModelosSessao.Modelo modelo, int minutos) {
       this.codigo = codigo;
