@@ -1,0 +1,282 @@
+{
+  "total": 55,
+  "aprovados": 55,
+  "reprovados": 0,
+  "resultados": [
+    {
+      "nome": "saude",
+      "ok": true,
+      "detalhe": "HTTP 200"
+    },
+    {
+      "nome": "rotina sem autenticacao",
+      "ok": true,
+      "detalhe": "HTTP 401"
+    },
+    {
+      "nome": "perfil de treino salvo",
+      "ok": true,
+      "detalhe": "setup concluído"
+    },
+    {
+      "nome": "previa sem perfil",
+      "ok": true,
+      "detalhe": "HTTP 400"
+    },
+    {
+      "nome": "7 dias recusado",
+      "ok": true,
+      "detalhe": "HTTP 400 Revise os dados de treino."
+    },
+    {
+      "nome": "emagrecimento recusado",
+      "ok": true,
+      "detalhe": "HTTP 400 Revise os dados de treino."
+    },
+    {
+      "nome": "peso corporal sozinho recusado",
+      "ok": true,
+      "detalhe": "HTTP 400 Selecione ao menos um equipamento. Só com o peso do corpo, o catálogo atual não monta uma rotina completa."
+    },
+    {
+      "nome": "previa",
+      "ok": true,
+      "detalhe": "HTTP 200 sessoes=4 estrategia=superior_inferior_4"
+    },
+    {
+      "nome": "salvar sem assinatura",
+      "ok": true,
+      "detalhe": "HTTP 400"
+    },
+    {
+      "nome": "salvar assinatura trocada",
+      "ok": true,
+      "detalhe": "HTTP 409"
+    },
+    {
+      "nome": "salvar rotina",
+      "ok": "6b0f36058621ae3267aeecd2",
+      "detalhe": "HTTP 201 criada=true id=6b0f36058621ae3267aeecd2"
+    },
+    {
+      "nome": "salvar de novo e idempotente",
+      "ok": true,
+      "detalhe": "HTTP 200 criada=false"
+    },
+    {
+      "nome": "consultar rotina",
+      "ok": true,
+      "detalhe": "HTTP 200 proxima=A"
+    },
+    {
+      "nome": "rotina de outro usuario isolada",
+      "ok": true,
+      "detalhe": "HTTP 200 temRotina=false"
+    },
+    {
+      "nome": "iniciar sessao fora de ordem",
+      "ok": true,
+      "detalhe": "HTTP 409"
+    },
+    {
+      "nome": "iniciar sessao",
+      "ok": "6b0f36058621ae3267aeecf9",
+      "detalhe": "HTTP 201 id=6b0f36058621ae3267aeecf9"
+    },
+    {
+      "nome": "iniciar a mesma sessao de novo",
+      "ok": true,
+      "detalhe": "HTTP 200 criado=false mesmoId=true"
+    },
+    {
+      "nome": "repetir inicio em paralelo",
+      "ok": true,
+      "detalhe": "HTTP 200,200 ids=1"
+    },
+    {
+      "nome": "abrir ficha",
+      "ok": true,
+      "detalhe": "HTTP 200 exercicios=8 permitido=true"
+    },
+    {
+      "nome": "ler treino de outro usuario",
+      "ok": true,
+      "detalhe": "HTTP 404"
+    },
+    {
+      "nome": "ids inexistente e invalido",
+      "ok": true,
+      "detalhe": "inexistente=404 invalido=404"
+    },
+    {
+      "nome": "comecar execucao",
+      "ok": true,
+      "detalhe": "HTTP 200 status=em_andamento aplicado=true"
+    },
+    {
+      "nome": "comecar a mesma execucao de novo",
+      "ok": true,
+      "detalhe": "HTTP 200 aplicado=false"
+    },
+    {
+      "nome": "registrar serie",
+      "ok": true,
+      "detalhe": "HTTP 200 carga=22.5 reps=10"
+    },
+    {
+      "nome": "registro invalido e duplicado",
+      "ok": true,
+      "detalhe": "alheio=400 duplicado=400"
+    },
+    {
+      "nome": "pausar",
+      "ok": true,
+      "detalhe": "HTTP 200 status=pausado"
+    },
+    {
+      "nome": "retomar e manter a serie",
+      "ok": true,
+      "detalhe": "HTTP 200 reps=10"
+    },
+    {
+      "nome": "alternativas de troca",
+      "ok": true,
+      "detalhe": "HTTP 200 opcoes=5 seriesFeitas=true"
+    },
+    {
+      "nome": "troca com serie feita pede confirmacao",
+      "ok": true,
+      "detalhe": "HTTP 409"
+    },
+    {
+      "nome": "substituir exercicio e preservar registro",
+      "ok": true,
+      "detalhe": "HTTP 200 novo=medio-supino-reto-com-halteres seriePreservada=true"
+    },
+    {
+      "nome": "finalizar treino",
+      "ok": "2026-12-01T21:03:01.587Z",
+      "detalhe": "HTTP 200 realizado=true"
+    },
+    {
+      "nome": "finalizar treino ja concluido",
+      "ok": true,
+      "detalhe": "HTTP 200 dataIgual=true"
+    },
+    {
+      "nome": "registrar serie em treino concluido",
+      "ok": true,
+      "detalhe": "HTTP 409"
+    },
+    {
+      "nome": "historico e estado",
+      "ok": true,
+      "detalhe": "HTTP 200 estado=concluido"
+    },
+    {
+      "nome": "calendario do periodo",
+      "ok": true,
+      "detalhe": "HTTP 200 presente=true"
+    },
+    {
+      "nome": "progresso do exercicio",
+      "ok": true,
+      "detalhe": "HTTP 200"
+    },
+    {
+      "nome": "rotina avanca para a proxima sessao",
+      "ok": true,
+      "detalhe": "proxima=B concluidas=1"
+    },
+    {
+      "nome": "alterar agenda",
+      "ok": true,
+      "detalhe": "HTTP 200 modo=calendario dias=[1,2,4,5]"
+    },
+    {
+      "nome": "agenda incompleta recusada",
+      "ok": true,
+      "detalhe": "HTTP 400"
+    },
+    {
+      "nome": "iniciar proxima sessao no mesmo dia",
+      "ok": true,
+      "detalhe": "HTTP 201 aviso=false id=6b0f36058621ae3267aeed0e"
+    },
+    {
+      "nome": "nao inicia a sessao seguinte com outra aberta",
+      "ok": true,
+      "detalhe": "HTTP 409"
+    },
+    {
+      "nome": "excluir treino em andamento",
+      "ok": true,
+      "detalhe": "HTTP 200 depois=404 execucao=404"
+    },
+    {
+      "nome": "excluir treino concluido da rotina",
+      "ok": true,
+      "detalhe": "HTTP 409 aindaExiste=200"
+    },
+    {
+      "nome": "excluir treino de outro usuario",
+      "ok": true,
+      "detalhe": "HTTP 404"
+    },
+    {
+      "nome": "gerar de novo a sessao excluida",
+      "ok": true,
+      "detalhe": "HTTP 201 novo=true"
+    },
+    {
+      "nome": "nova rotina preserva historico anterior",
+      "ok": true,
+      "detalhe": "HTTP 201 historico=true assinaturaMudou=true"
+    },
+    {
+      "nome": "treino avulso idempotente",
+      "ok": true,
+      "detalhe": "HTTP 201/200 mesmo=true"
+    },
+    {
+      "nome": "foco inexistente recusado",
+      "ok": true,
+      "detalhe": "HTTP 400"
+    },
+    {
+      "nome": "gerador legado ainda responde",
+      "ok": true,
+      "detalhe": "HTTP 201 motor=ausente"
+    },
+    {
+      "nome": "programa semanal antigo ainda responde",
+      "ok": true,
+      "detalhe": "HTTP 201"
+    },
+    {
+      "nome": "nao existe exclusao da rotina",
+      "ok": true,
+      "detalhe": "HTTP 404"
+    },
+    {
+      "nome": "excluir rotina autenticado",
+      "ok": true,
+      "detalhe": "HTTP 404"
+    },
+    {
+      "nome": "limpar historico apaga treinos e execucoes e mantem a rotina",
+      "ok": "6b0f36058621ae3267aeed53",
+      "detalhe": "HTTP 200 antes=8,1,1 depois=0,0,1 rotina=true"
+    },
+    {
+      "nome": "nova programacao depois da limpeza",
+      "ok": true,
+      "detalhe": "HTTP 201 criada=true"
+    },
+    {
+      "nome": "usuario de interface preparado",
+      "ok": "6b0f36078621ae3267aeee11",
+      "detalhe": "treino=6b0f36078621ae3267aeee11"
+    }
+  ]
+}
