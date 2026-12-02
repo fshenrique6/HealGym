@@ -113,6 +113,14 @@ export function resumoDaProgramacao(proposta, objetivo) {
   };
 }
 
+/** Texto da prévia quando o tempo informado é só o máximo e a sessão adequada é mais curta. */
+export function explicacaoDeDuracao(proposta) {
+  const mensagens = Array.isArray(proposta?.mensagens) ? proposta.mensagens : [];
+  const item = mensagens.find((mensagem) => mensagem?.codigo === 'tempo_disponivel');
+  const texto = typeof item?.resumo === 'string' ? item.resumo.trim() : '';
+  return texto;
+}
+
 const ROTULO_OBJETIVO = {
   hipertrofia: 'Hipertrofia',
   forca: 'Força',
@@ -193,6 +201,20 @@ export function estadoDaSessao(estado, codigo) {
 
 export function idDaSessaoAberta(estado, codigo) {
   return idTexto(estadoDaSessao(estado, codigo)?.treinoAbertoId);
+}
+
+const ID_TREINO = /^[a-fA-F0-9]{24}$/;
+
+/**
+ * Identificador devolvido por POST /rotina/sessoes/{codigo}/iniciar.
+ * O contrato é `treinoId`. Fichas completas usam `_id`.
+ */
+export function idDoInicio(resposta) {
+  const data = resposta?.data && typeof resposta.data === 'object' ? resposta.data : null;
+  const bruto = data?.treinoId ?? data?.treino?._id ?? data?.treino?.id ?? data?._id ?? data?.id;
+  if (typeof bruto === 'string' && ID_TREINO.test(bruto)) return bruto;
+  if (bruto && typeof bruto.$oid === 'string' && ID_TREINO.test(bruto.$oid)) return bruto.$oid;
+  return '';
 }
 
 export function nomeDaSessao(rotina, codigo) {

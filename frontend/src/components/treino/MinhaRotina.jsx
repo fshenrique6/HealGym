@@ -71,6 +71,7 @@ const CartaoSessao = ({
           {exercicios} {exercicios === 1 ? 'exercício' : 'exercícios'}
         </li>
       </Meta>
+      {sessao.notaDuracao && <Nota>{sessao.notaDuracao}</Nota>}
       <Acoes>
         <BotaoSecundario type="button" onClick={verExercicios}>
           {aberta && !fichaId ? 'Ocultar' : 'Ver exercícios'}

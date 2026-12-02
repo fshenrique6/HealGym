@@ -31,10 +31,11 @@ import {
   uidDoExercicio,
 } from '../utils/treinoExecucao';
 import { orientacaoDeCarga, textoAquecimento } from '../utils/orientacaoFicha';
-import { simplificarTexto, textoReserva } from '../utils/rotina';
+import { idDoInicio, simplificarTexto, textoReserva } from '../utils/rotina';
 import { observacaoVisivel } from '../utils/observacaoFicha';
 import { seriesPorGrupo } from '../utils/analiseFicha';
 import DetalhesExercicio from './treino/DetalhesExercicio';
+import VerExecucao from './treino/VerExecucao';
 import RotuloDestaque from './treino/RotuloDestaque';
 import { CURVA } from './treino/movimento';
 import {
@@ -96,13 +97,6 @@ function resumoDaFicha(treino, totalSeries) {
 }
 
 const ID_TREINO = /^[a-fA-F0-9]{24}$/;
-
-function idRetornado(resposta) {
-  const bruto = resposta?.data?.treinoId ?? resposta?.data?._id;
-  if (typeof bruto === 'string' && ID_TREINO.test(bruto)) return bruto;
-  if (bruto && typeof bruto.$oid === 'string' && ID_TREINO.test(bruto.$oid)) return bruto.$oid;
-  return '';
-}
 
 function treinoDaConsulta(consulta) {
   return {
@@ -340,7 +334,7 @@ const TreinoGeradoPage = () => {
     setIndoExecucao(true);
     try {
       const resposta = await api.iniciarSessaoRotina(codigo);
-      const novoId = idRetornado(resposta);
+      const novoId = idDoInicio(resposta);
       if (!novoId) {
         setIndoExecucao(false);
         mostrarAlerta('Treino indisponível', 'Não foi possível abrir a ficha agora.');
@@ -615,6 +609,7 @@ const TreinoGeradoPage = () => {
               <CabecalhoFicha>
                 <TituloPagina>{treino.titulo}</TituloPagina>
                 <ResumoFicha>{resumoDaFicha(treino, totalSeries)}</ResumoFicha>
+                {treino.notaDuracao && <Nota>{treino.notaDuracao}</Nota>}
                 {treino.realizado && treino.dataRealizacao && (
                   <ResumoFicha>
                     Concluído em {new Date(treino.dataRealizacao).toLocaleDateString('pt-BR')}
@@ -763,6 +758,7 @@ const TreinoGeradoPage = () => {
                             )}
 
                             <AcoesDoExercicio>
+                              <VerExecucao exercicio={exercicio} />
                               <BotaoTexto
                                 type="button"
                                 aria-expanded={aberta}

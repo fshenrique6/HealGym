@@ -4,6 +4,7 @@ import { agruparEmBlocos, rotuloEquipamento } from '../../utils/treinoExecucao';
 import { orientacaoDeCarga, textoAquecimento } from '../../utils/orientacaoFicha';
 import { simplificarTexto } from '../../utils/rotina';
 import { Aviso, Nota } from './ui';
+import VerExecucao from './VerExecucao';
 
 const SessaoDetalhe = ({ sessao, onTrocar, trocando = false, trocados = [], mostrarAvisos = true }) => {
   const exercicios = Array.isArray(sessao?.exercicios) ? sessao.exercicios : [];
@@ -47,6 +48,7 @@ const SessaoDetalhe = ({ sessao, onTrocar, trocando = false, trocados = [], most
                         {[exercicio.padraoRotulo, equipamento].filter(Boolean).join(' · ')}
                       </Detalhe>
                     )}
+                    <VerExecucao exercicio={exercicio} />
                   </Info>
                   {onTrocar && (
                     <Trocar

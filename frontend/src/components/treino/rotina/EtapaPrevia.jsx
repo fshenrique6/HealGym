@@ -2,7 +2,7 @@ import styled from 'styled-components';
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { FiAlertCircle } from 'react-icons/fi';
-import { oQueVaiMudar, separarMensagens, resumoDaProgramacao } from '../../../utils/rotina';
+import { oQueVaiMudar, separarMensagens, resumoDaProgramacao, explicacaoDeDuracao } from '../../../utils/rotina';
 import { OBJETIVOS, rotulo } from '../../../utils/perfilTreino';
 import SessaoDetalhe from '../SessaoDetalhe';
 import Revelavel from '../Revelavel';
@@ -29,13 +29,11 @@ const EtapaPrevia = ({
   const incompleta = descobertos.length > 0;
   const resumo = resumoDaProgramacao(proposta, objetivo);
   const passo = reduzir ? { duration: 0 } : { duration: 0.22, ease: CURVA };
-  const minutos = (proposta.sessoes || [])
-    .map((sessao) => Number(sessao.duracaoEstimadaMinutos))
-    .filter((valor) => Number.isFinite(valor) && valor > 0);
-  const duracoesIguais = minutos.length > 0 && minutos.every((valor) => valor === minutos[0]);
   const alterando = Boolean(rotinaAtual);
   const mudancas = alterando ? oQueVaiMudar(rotinaAtual, proposta, perfil) : [];
   const { importantes, observacoes } = separarMensagens(proposta);
+  const explicacaoDuracao = explicacaoDeDuracao(proposta);
+  const observacoesVisiveis = observacoes.filter((item) => item.codigo !== 'tempo_disponivel');
   const ajustarDuracao = () => onAjustar?.('duracao');
   const ajustarPreferencias = () => onAjustar?.('preferencias');
   const acaoDaMensagem = (item) => {
@@ -77,6 +75,7 @@ const EtapaPrevia = ({
         </Mudancas>
       )}
       {resumo.titulo && <Resumo>{resumo.titulo}</Resumo>}
+      {explicacaoDuracao && <Nota>{explicacaoDuracao}</Nota>}
       {resumo.divisao && (
         <Linha>
           <Chave>Divisão</Chave>
@@ -101,19 +100,19 @@ const EtapaPrevia = ({
           </Mensagem>
         </Aviso>
       ))}
-      {observacoes.length > 0 && (
+      {observacoesVisiveis.length > 0 && (
         <Revelavel rotulo="Observações da programação">
           <ListaObs>
-            {observacoes.map((item) => (
+            {observacoesVisiveis.map((item) => (
               <li key={`${item.codigo}-${item.resumo}`}>{item.resumo}</li>
             ))}
           </ListaObs>
-          {observacoes.some((item) => item.acao === 'duracao') && (
+          {observacoesVisiveis.some((item) => item.acao === 'duracao') && (
             <BotaoTexto type="button" onClick={ajustarDuracao}>
               Ajustar duração
             </BotaoTexto>
           )}
-          {observacoes.some((item) => item.acao === 'experiencia') && (
+          {observacoesVisiveis.some((item) => item.acao === 'experiencia') && (
             <BotaoTexto type="button" onClick={() => onAjustar?.('experiencia')}>
               Atualizar experiência
             </BotaoTexto>
@@ -136,7 +135,7 @@ const EtapaPrevia = ({
                   </Nome>
                   <Nota>
                     {qtd} {qtd === 1 ? 'exercício' : 'exercícios'}
-                    {!duracoesIguais && minutosSessao ? ` · ${minutosSessao} min` : ''}
+                    {minutosSessao ? ` · ${minutosSessao} min estimados` : ''}
                   </Nota>
                 </div>
                 <BotaoSecundario type="button" onClick={() => setAberta(aberto ? null : sessao.codigo)}>

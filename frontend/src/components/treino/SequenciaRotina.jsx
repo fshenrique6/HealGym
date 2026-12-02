@@ -109,7 +109,7 @@ const SequenciaRotina = ({ passos, onAbrir }) => {
             >
               <Nome>{passo.nome}</Nome>
               {passo.foco && <Foco>{passo.foco}</Foco>}
-              <Status $destaque={passo.destaque}>
+              <Status $destaque={passo.destaque} $feito={passo.rotulo === 'Concluído'}>
                 {passo.rotulo === 'Concluído' && <FiCheck aria-hidden="true" />}
                 {passo.rotulo}
               </Status>
@@ -216,9 +216,15 @@ const Card = styled(motion.button).attrs({ transition: TOQUE })`
   border-radius: 12px;
   border: 1px solid
     ${({ $destaque, $feito }) =>
-      $destaque ? 'var(--accent)' : $feito ? 'rgba(198, 169, 100, 0.32)' : 'rgba(198, 169, 100, 0.16)'};
-  background: ${({ $destaque }) => ($destaque ? 'rgba(198, 169, 100, 0.1)' : 'rgba(255, 255, 255, 0.03)')};
-  box-shadow: ${({ $destaque }) => ($destaque ? '0 6px 16px rgba(198, 169, 100, 0.14)' : 'none')};
+      $feito ? 'rgba(126, 184, 122, 0.75)' : $destaque ? 'var(--accent)' : 'rgba(198, 169, 100, 0.16)'};
+  background: ${({ $destaque, $feito }) =>
+    $feito ? 'rgba(126, 184, 122, 0.14)' : $destaque ? 'rgba(198, 169, 100, 0.1)' : 'rgba(255, 255, 255, 0.03)'};
+  box-shadow: ${({ $destaque, $feito }) =>
+    $feito
+      ? '0 6px 16px rgba(126, 184, 122, 0.16)'
+      : $destaque
+        ? '0 6px 16px rgba(198, 169, 100, 0.14)'
+        : 'none'};
   color: var(--white);
   font-family: 'Cinzel', serif;
   text-align: left;
@@ -231,12 +237,13 @@ const Card = styled(motion.button).attrs({ transition: TOQUE })`
     box-shadow 0.2s ease;
 
   &:hover {
-    border-color: var(--accent);
-    box-shadow: 0 6px 16px rgba(198, 169, 100, 0.16);
+    border-color: ${({ $feito }) => ($feito ? 'rgba(154, 208, 148, 0.95)' : 'var(--accent)')};
+    box-shadow: ${({ $feito }) =>
+      $feito ? '0 6px 16px rgba(126, 184, 122, 0.24)' : '0 6px 16px rgba(198, 169, 100, 0.16)'};
   }
 
   &:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid ${({ $feito }) => ($feito ? '#9ad094' : 'var(--accent)')};
     outline-offset: 2px;
   }
 
@@ -272,19 +279,20 @@ const Status = styled.span`
   align-items: center;
   gap: 0.3rem;
   margin-top: 0.15rem;
-  color: ${({ $destaque }) => ($destaque ? 'var(--accent)' : 'var(--text-secondary)')};
+  color: ${({ $feito, $destaque }) =>
+    $feito ? '#9ad094' : $destaque ? 'var(--accent)' : 'var(--text-secondary)'};
   font-family: 'Marcellus', serif;
   font-size: 0.88rem;
   line-height: 1.2;
 
   svg {
-    color: var(--accent);
+    color: ${({ $feito }) => ($feito ? '#9ad094' : 'var(--accent)')};
     font-size: 0.85rem;
   }
 `;
 
 const Quando = styled.span`
-  color: var(--text-secondary);
+  color: rgba(154, 208, 148, 0.82);
   font-family: 'Marcellus', serif;
   font-size: 0.78rem;
   line-height: 1.2;

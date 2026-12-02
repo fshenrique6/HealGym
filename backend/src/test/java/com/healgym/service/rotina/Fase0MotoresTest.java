@@ -16,9 +16,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Motor novo e gerador antigo convivem. A diferença é medida nas funções que os endpoints chamam:
- * POST /workouts/generate sem foco, GET e POST /workouts/programa e GET /workouts/{id}/ciclo usam o
- * antigo; POST /workouts/generate com foco e /rotina usam o novo. A troca segue o motorVersao.
+ * O endpoint sem foco foi desativado. Estas comparações exercitam as funções que ainda montam
+ * ficha antiga para treinos já salvos, para o programa semanal e para a visão de ciclo ABC.
+ * POST /workouts/generate com foco e /rotina usam o motor novo.
  */
 class Fase0MotoresTest {
 

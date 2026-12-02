@@ -899,6 +899,63 @@ class MotorRotinaTest {
     assertNotEquals(99, proposta.sessoes.get(0).itens.get(0).get("series"));
   }
 
+  @Test
+  void tempoInformadoEDisponibilidadeMaximaENaoEncheASessao() {
+    PerfilInterpretado iniciante = interpretar(perfil("hipertrofia", "nunca", "nenhuma", 6, 120));
+    PerfilInterpretado avancado = interpretar(perfil("hipertrofia", "mais_de_5_anos", "semanal_5_mais", 6, 120));
+    PerfilInterpretado curtoPerfil = interpretar(perfil("hipertrofia", "mais_de_5_anos", "semanal_5_mais", 6, 30));
+    MotorRotina.Proposta novato = gerar(iniciante);
+    MotorRotina.Proposta longo = gerar(avancado);
+    MotorRotina.Proposta curto = gerar(curtoPerfil);
+    validar(novato, iniciante, "iniciante com 120 min");
+    validar(longo, avancado, "avançado com 120 min");
+    validar(curto, curtoPerfil, "avançado com 30 min");
+
+    assertTrue(novato.totalSessoes() < longo.totalSessoes(), "iniciante recebe menos sessões que o avançado");
+    assertTrue(novato.totalSessoes() <= 3);
+    assertEquals(6, longo.totalSessoes());
+    assertNotEquals(assinaturaDaProposta(curto), assinaturaDaProposta(longo));
+
+    int maior = 0;
+    for (MontadorSessao.Sessao sessao : longo.sessoes) {
+      assertTrue(sessao.duracaoMinutos() <= avancado.minutos);
+      maior = Math.max(maior, sessao.duracaoMinutos());
+      assertNotNull(sessao.notaDuracao, sessao.codigo);
+      assertTrue(sessao.notaDuracao.contains("máximo disponível"), sessao.notaDuracao);
+      assertTrue(sessao.notaDuracao.contains(sessao.duracaoMinutos() + " minutos"), sessao.notaDuracao);
+    }
+    assertTrue(
+        maior <= avancado.minutos - MotorRotina.FOLGA_EXPLICITA_MIN,
+        "120 minutos não viram " + maior + " minutos de treino");
+    assertTrue(String.valueOf(longo.toMap().get("notaDuracao")).contains("máximo disponível"));
+    for (Map<String, Object> linha : longo.volume) {
+      assertNotEquals("acima", linha.get("status"), String.valueOf(linha.get("rotulo")));
+    }
+
+    Map<String, Object> avulso = MotorRotina.sessaoAvulsa(avancado, "superior", 120, 0, SEED);
+    int estimada = MontadorSessao.numero(avulso.get("duracaoEstimadaMinutos"));
+    assertTrue(estimada < 120, "avulso de 120 min estimou " + estimada);
+    assertNotNull(avulso.get("notaDuracao"));
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> exercicios = (List<Map<String, Object>>) avulso.get("exercicios");
+    int series = 0;
+    for (Map<String, Object> item : exercicios) {
+      series += MontadorSessao.numero(item.get("series"));
+    }
+    assertTrue(series <= MontadorSessao.capSeriesSessao(avancado.capacidade), "avulso com " + series + " séries");
+  }
+
+  private static String assinaturaDaProposta(MotorRotina.Proposta proposta) {
+    StringBuilder texto = new StringBuilder();
+    for (MontadorSessao.Sessao sessao : proposta.sessoes) {
+      texto.append(sessao.codigo).append(':');
+      for (Map<String, Object> item : sessao.itens) {
+        texto.append(item.get("exercicioId")).append('x').append(item.get("series")).append(';');
+      }
+    }
+    return texto.toString();
+  }
+
   /** Maior número da faixa. "8-12" vale 12; "4-6" vale 6. */
   private static int topoDaFaixa(String repeticoes) {
     String digitos = "";

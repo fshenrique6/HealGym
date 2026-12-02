@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../services/api';
-import { idDaSessaoAberta, mensagemDeErro } from '../utils/rotina';
+import { idDaSessaoAberta, idDoInicio, mensagemDeErro } from '../utils/rotina';
 
 /** Carrega a rotina ativa e o histórico. Leituras não gravam nada. */
 export default function useCentroTreino() {
@@ -67,13 +67,12 @@ export default function useCentroTreino() {
     setErro('');
     try {
       const resposta = await api.iniciarSessaoRotina(codigo);
-      const treino = resposta?.data?.treino || resposta?.data;
-      const id = treino?._id || treino?.id;
+      const id = idDoInicio(resposta);
       await carregar();
       return {
         id,
         criado: Boolean(resposta?.data?.criado),
-        treino,
+        treino: resposta?.data?.treino || null,
         avisoRecuperacao:
           typeof resposta?.data?.avisoRecuperacao === 'string' ? resposta.data.avisoRecuperacao : '',
       };
