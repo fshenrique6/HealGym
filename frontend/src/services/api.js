@@ -314,6 +314,10 @@ class ApiService {
       method: 'DELETE',
     });
   }
+
+  async getHealth() {
+    return this.request('/health');
+  }
 }
 
 export default new ApiService();
