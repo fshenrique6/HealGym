@@ -1,11 +1,9 @@
 package com.healgym.controller;
 
-import com.healgym.repository.Db;
+import com.healgym.service.HealthService;
 import com.healgym.util.Js;
 import com.healgym.util.Json;
 import java.util.Date;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,10 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class RootController extends BaseController {
 
-  private final Db db;
+  private final HealthService health;
 
-  public RootController(Db db) {
-    this.db = db;
+  public RootController(HealthService health) {
+    this.health = health;
   }
 
   @GetMapping("/")
@@ -31,24 +29,17 @@ public class RootController extends BaseController {
             "working"));
   }
 
+  /** Readiness: verifica o banco; 200 quando UP, 503 quando DOWN. */
   @GetMapping("/api/health")
   public ResponseEntity<Object> health() {
-    boolean mongoOk = mongoDisponivel();
-    return json(
-        mongoOk ? 200 : 503,
-        Json.obj(
-            "message", mongoOk ? "API Health OK" : "API Health DEGRADED",
-            "database", mongoOk ? "up" : "down",
-            "timestamp", Js.iso(new Date())));
-    //return ok(Json.obj("message", "API Health OK", "timestamp", Js.iso(new Date())));
+    HealthService.Report report = health.readiness();
+    return json(report.status(), report.body());
   }
 
-  private boolean mongoDisponivel() {
-    try {
-      CompletableFuture.runAsync(db::ping).get(3, TimeUnit.SECONDS);
-      return true;
-    } catch (Exception e) {
-      return false;
-    }
+  /** Liveness: só confirma que o processo responde, sem tocar no banco. */
+  @GetMapping("/api/health/live")
+  public ResponseEntity<Object> live() {
+    HealthService.Report report = health.liveness();
+    return json(report.status(), report.body());
   }
 }
