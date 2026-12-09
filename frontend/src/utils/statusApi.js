@@ -37,9 +37,6 @@ export function montarMensagemStatus(estado, dados) {
     const uptime = formatarUptime(dados?.uptimeSeconds);
     if (uptime !== null) partes.push(`Uptime: ${uptime}`);
     
-    const consultas = dados?.requestCount;
-    if (Number.isInteger(consultas) && consultas >= 0)
-        partes.push(`Consultas: ${consultas}`);
     
-      return partes.join(' · ');
+    return partes.join(' · ');
 }

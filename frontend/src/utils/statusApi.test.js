@@ -23,11 +23,11 @@ test('o uptime inválido não vira texto', () => {
   assert.equal(formatarUptime(Number.NaN), null);
 });
 
-test('a mensagem online mostra uptime e consultas quando o backend envia', () => {
+test('a mensagem online mostra o uptime quando o backend envia', () => {
   const dados = { uptimeSeconds: 14, requestCount: 1 };
   assert.equal(
     montarMensagemStatus(STATUS_API.ONLINE, dados),
-    'API online · Uptime: 14s · Consultas: 1',
+    'API online · Uptime: 14s',
   );
 });
 
@@ -37,23 +37,6 @@ test('a mensagem online funciona com o backend antigo, que não envia os campos'
     'API online',
   );
   assert.equal(montarMensagemStatus(STATUS_API.ONLINE, null), 'API online');
-});
-
-test('zero consultas continua aparecendo, e valor inválido some', () => {
-  assert.equal(
-    montarMensagemStatus(STATUS_API.ONLINE, {
-      uptimeSeconds: 5,
-      requestCount: 0,
-    }),
-    'API online · Uptime: 5s · Consultas: 0',
-  );
-  assert.equal(
-    montarMensagemStatus(STATUS_API.ONLINE, {
-      uptimeSeconds: 5,
-      requestCount: '7',
-    }),
-    'API online · Uptime: 5s',
-  );
 });
 
 test('os demais estados têm mensagem própria', () => {
