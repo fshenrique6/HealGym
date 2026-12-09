@@ -11,12 +11,19 @@ import {
   descansoPrescrito,
   descansoRestanteSegundos,
   descreverSeries,
+  aoEditarCampo,
+  aoFocarCampo,
+  aoSairCampo,
+  camposVisiveis,
   formatarCarga,
   formatarRelogio,
+  gravacaoDaSerie,
   lerCarga,
   lerRepeticoes,
   montarPayload,
   porcaoLegivel,
+  preenchimentoDaSerie,
+  preenchimentoDoAquecimento,
   registrosDaExecucao,
   rotuloDivisao,
   segundosDecorridos,
@@ -104,8 +111,7 @@ const ExecucaoTreinoPage = () => {
   const [foco, setFoco] = useState(null);
   const [fase, setFase] = useState(null);
   const [transicao, setTransicao] = useState(null);
-  const [carga, setCarga] = useState('');
-  const [repeticoes, setRepeticoes] = useState('');
+  const [toque, setToque] = useState(null);
   const [painelPorExercicio, setPainelPorExercicio] = useState({});
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
@@ -124,6 +130,16 @@ const ExecucaoTreinoPage = () => {
   const seriesPainel = useRef(null);
   const cuidadosPainel = useRef(null);
   const seguirPainel = useRef(null);
+  const cargaRef = useRef('');
+  const repeticoesRef = useRef('');
+  const visivelRef = useRef(null);
+  const origemCargaRef = useRef('vazia');
+  const origemRepsRef = useRef('vazia');
+  const herdadaRef = useRef({ carga: '', repeticoes: '' });
+  const aquecimentoRef = useRef(false);
+  const filaSalvar = useRef(Promise.resolve());
+  const treinoRef = useRef(null);
+  treinoRef.current = treino;
 
   useEffect(() => {
     execRef.current = execucao;
@@ -308,28 +324,42 @@ const ExecucaoTreinoPage = () => {
       !aquecimentoFeito?.concluida &&
       !(registros[foco.uid] || []).some((linha) => linha.concluida),
   );
+  aquecimentoRef.current = aquecimentoPendente;
+  const chaveSerie = !foco
+    ? ''
+    : `${foco.uid}:${foco.serie}:${aquecimentoPendente ? 'aquecimento' : 'serie'}`;
+  const baseCampos = useMemo(() => {
+    if (!foco || !exercicio) {
+      return {
+        carga: '',
+        repeticoes: '',
+        origemCarga: 'vazia',
+        origemRepeticoes: 'vazia',
+        herdada: null,
+        concluida: false,
+      };
+    }
+    if (aquecimentoPendente) return preenchimentoDoAquecimento(null);
+    const linhasAtuais = registros[foco.uid] || [];
+    const salva = linhasAtuais.find((linha) => Number(linha.numero) === Number(foco.serie)) || null;
+    return preenchimentoDaSerie(linhasAtuais, foco.serie, salva);
+  }, [foco, exercicio, aquecimentoPendente, registros]);
+  const visiveis = camposVisiveis(baseCampos, toque, chaveSerie);
+  const carga = visiveis.carga;
+  const repeticoes = visiveis.repeticoes;
+  visivelRef.current = visiveis;
+  cargaRef.current = carga;
+  repeticoesRef.current = repeticoes;
+  origemCargaRef.current = visiveis.origemCarga;
+  origemRepsRef.current = visiveis.origemRepeticoes;
+  herdadaRef.current = {
+    carga: baseCampos.herdada?.carga || '',
+    repeticoes: baseCampos.herdada?.repeticoes || '',
+  };
 
   useEffect(() => {
-    if (!foco || !exercicio) return undefined;
-    if (aquecimentoPendente) {
-      setCarga('');
-      setRepeticoes('');
-      setErroAcao('');
-      return undefined;
-    }
-    const salva = (registrosRef.current[foco.uid] || []).find((linha) => linha.numero === foco.serie);
-    const historico = progresso[exercicio.exercicioId]?.sessoes?.[0];
-    const referencia = historico?.series?.find((serie) => Number(serie.numero) === foco.serie);
-    if (salva && (salva.carga || salva.concluida)) {
-      setCarga(salva.carga);
-      setRepeticoes(salva.repeticoes);
-    } else {
-      setCarga(referencia && referencia.carga != null ? formatarCarga(referencia.carga) : '');
-      setRepeticoes('');
-    }
     setErroAcao('');
-    return undefined;
-  }, [foco, exercicio, progresso, aquecimentoPendente]);
+  }, [chaveSerie]);
 
   useEffect(() => {
     if (!execucao?.descansoUid) {
@@ -386,47 +416,156 @@ const ExecucaoTreinoPage = () => {
   );
 
   const salvarLinhas = useCallback(
-    async (uid, transformar) => {
-      const anteriores = registrosRef.current;
-      const novas = {
-        ...anteriores,
-        [uid]: (anteriores[uid] || []).map((linha) => transformar(linha)),
-      };
-      const payload = montarPayload(novas);
-      if (payload.invalido) {
-        setErroAcao('Use números válidos. A carga aceita decimal, como 22,5, e não pode ser negativa.');
-        return false;
-      }
-      try {
-        await api.saveWorkoutExecution(id, { exercicios: payload.exercicios });
-        registrosRef.current = novas;
-        setRegistros(novas);
-        return true;
-      } catch (error) {
-        if (!error?.response) {
-          try {
-            const atual = await api.getWorkoutExecution(id);
-            if (execucaoConfirmaPayload(atual?.data, payload.exercicios)) {
-              registrosRef.current = novas;
-              setRegistros(novas);
-              return true;
-            }
-          } catch {
-            setErroAcao('Sem resposta do servidor. Os dados continuam na tela; recarregue ou tente de novo.');
-            return false;
-          }
+    (uid, transformar) => {
+      const executar = async () => {
+        const anteriores = registrosRef.current;
+        const novas = {
+          ...anteriores,
+          [uid]: (anteriores[uid] || []).map((linha) => transformar(linha)),
+        };
+        const payload = montarPayload(novas, [uid]);
+        if (payload.invalido) {
+          setErroAcao('Use números válidos. A carga aceita decimal, como 22,5, e não pode ser negativa.');
+          return false;
         }
-        setErroAcao('Não foi possível salvar esta série. Os dados continuam na tela; tente de novo.');
-        return false;
-      }
+        try {
+          const resposta = await api.saveWorkoutExecution(id, { exercicios: payload.exercicios });
+          const exerciciosTreino = treinoRef.current?.exercicios;
+          const hidratados =
+            resposta?.data && Array.isArray(exerciciosTreino)
+              ? registrosDaExecucao(exerciciosTreino, resposta.data)
+              : null;
+          const gravados =
+            hidratados && registrosConferem(hidratados, novas) ? hidratados : novas;
+          registrosRef.current = gravados;
+          setRegistros(gravados);
+          return true;
+        } catch (error) {
+          if (!error?.response) {
+            try {
+              const atual = await api.getWorkoutExecution(id);
+              if (execucaoConfirmaPayload(atual?.data, payload.exercicios)) {
+                registrosRef.current = novas;
+                setRegistros(novas);
+                return true;
+              }
+            } catch {
+              setErroAcao('Sem resposta do servidor. Os dados continuam na tela; recarregue ou tente de novo.');
+              return false;
+            }
+          }
+          setErroAcao('Não foi possível salvar esta série. Os dados continuam na tela; tente de novo.');
+          return false;
+        }
+      };
+      const tarefa = filaSalvar.current.then(executar, executar);
+      filaSalvar.current = tarefa.then(
+        () => undefined,
+        () => undefined,
+      );
+      return tarefa;
     },
     [id],
   );
 
+  const persistirEdicao = () => {
+    if (aquecimentoRef.current || treino?.realizado) return;
+    const atual = focoRef.current;
+    if (!atual) return;
+    const linhas = registrosRef.current[atual.uid] || [];
+    const salva = linhas.find((linha) => Number(linha.numero) === Number(atual.serie)) || null;
+    const gravacao = gravacaoDaSerie(linhas, atual.serie, cargaRef.current, repeticoesRef.current, salva);
+    if (!gravacao) return;
+    const cargaLida = lerCarga(gravacao.carga);
+    const repsLidas = lerRepeticoes(gravacao.repeticoes);
+    if (cargaLida.erro || repsLidas.erro) return;
+    if (origemCargaRef.current !== 'manual' && origemRepsRef.current !== 'manual') return;
+    salvarLinhas(atual.uid, (linha) =>
+      Number(linha.numero) === Number(atual.serie)
+        ? { ...linha, carga: gravacao.carga, repeticoes: gravacao.repeticoes, concluida: false }
+        : linha,
+    );
+  };
+
+  const publicarCampos = (seguinte) => {
+    visivelRef.current = seguinte;
+    cargaRef.current = seguinte.carga;
+    repeticoesRef.current = seguinte.repeticoes;
+    origemCargaRef.current = seguinte.origemCarga;
+    origemRepsRef.current = seguinte.origemRepeticoes;
+    const editando =
+      seguinte.origemCarga === 'manual' ||
+      seguinte.origemRepeticoes === 'manual' ||
+      seguinte.origemCarga === 'limpa' ||
+      seguinte.origemRepeticoes === 'limpa';
+    setToque(
+      editando
+        ? {
+            chave: chaveSerie,
+            carga: seguinte.carga,
+            repeticoes: seguinte.repeticoes,
+            origemCarga: seguinte.origemCarga,
+            origemRepeticoes: seguinte.origemRepeticoes,
+          }
+        : null,
+    );
+  };
+
+  const eventosCampo = (nome) => {
+    const herdado = () => (nome === 'carga' ? herdadaRef.current.carga : herdadaRef.current.repeticoes);
+    const aplicarCampo = (proximo) => {
+      const atual = visivelRef.current;
+      publicarCampos({
+        ...atual,
+        carga: nome === 'carga' ? proximo.valor : atual.carga,
+        repeticoes: nome === 'repeticoes' ? proximo.valor : atual.repeticoes,
+        origemCarga: nome === 'carga' ? proximo.origem : atual.origemCarga,
+        origemRepeticoes: nome === 'repeticoes' ? proximo.origem : atual.origemRepeticoes,
+      });
+    };
+    return {
+      onFocus: () => {
+        const atual = visivelRef.current;
+        aplicarCampo(
+          aoFocarCampo({
+            valor: nome === 'carga' ? atual.carga : atual.repeticoes,
+            origem: nome === 'carga' ? atual.origemCarga : atual.origemRepeticoes,
+            herdado: herdado(),
+          }),
+        );
+      },
+      onBlur: () => {
+        const atual = visivelRef.current;
+        aplicarCampo(
+          aoSairCampo({
+            valor: nome === 'carga' ? atual.carga : atual.repeticoes,
+            origem: nome === 'carga' ? atual.origemCarga : atual.origemRepeticoes,
+            herdado: herdado(),
+          }),
+        );
+        persistirEdicao();
+      },
+      onChange: (event) => {
+        const bruto = nome === 'repeticoes' ? event.target.value.replace(/\D/g, '') : event.target.value;
+        const atual = visivelRef.current;
+        aplicarCampo(
+          aoEditarCampo(
+            {
+              valor: nome === 'carga' ? atual.carga : atual.repeticoes,
+              origem: nome === 'carga' ? atual.origemCarga : atual.origemRepeticoes,
+              herdado: herdado(),
+            },
+            bruto,
+          ),
+        );
+      },
+    };
+  };
+
   const concluirAquecimento = async () => {
     if (!exercicio || !foco || processandoRef.current || treino?.realizado || !aquecimentoPendente) return;
-    const cargaLida = lerCarga(carga);
-    const repsLidas = lerRepeticoes(repeticoes);
+    const cargaLida = lerCarga(cargaRef.current);
+    const repsLidas = lerRepeticoes(repeticoesRef.current);
     const pesoCorporal = exercicio.tipoCarga === 'peso_corporal';
     if (cargaLida.erro || repsLidas.erro || repsLidas.valor === null) {
       setErroAcao('Informe as repetições da série leve. A carga aceita decimal, como 22,5, e não pode ser negativa.');
@@ -467,16 +606,14 @@ const ExecucaoTreinoPage = () => {
         else gravados.push({ uid: foco.uid, series: [], aquecimento: registro });
         return { ...(atualExecucao || {}), exercicios: gravados };
       });
-      setCarga('');
-      setRepeticoes('');
+      setToque(null);
     } catch (error) {
       if (!error?.response) {
         try {
           const atual = await api.getWorkoutExecution(id);
           if (execucaoConfirmaAquecimento(atual?.data, foco.uid, registro)) {
             if (atual?.data) setExecucao(atual.data);
-            setCarga('');
-            setRepeticoes('');
+            setToque(null);
           } else {
             setErroAcao('Não foi possível confirmar o aquecimento. Os dados continuam na tela; tente de novo.');
           }
@@ -497,8 +634,8 @@ const ExecucaoTreinoPage = () => {
       await corrigirSerie();
       return;
     }
-    const cargaLida = lerCarga(carga);
-    const repsLidas = lerRepeticoes(repeticoes);
+    const cargaLida = lerCarga(cargaRef.current);
+    const repsLidas = lerRepeticoes(repeticoesRef.current);
     const pesoCorporal = exercicio.tipoCarga === 'peso_corporal';
     if (cargaLida.erro || repsLidas.erro || repsLidas.valor === null) {
       setErroAcao('Informe as repetições feitas. A carga aceita decimal, como 22,5, e não pode ser negativa.');
@@ -512,8 +649,9 @@ const ExecucaoTreinoPage = () => {
     setProcessando(true);
     setErroAcao('');
     const cargaFinal = cargaLida.valor === null ? 0 : cargaLida.valor;
+    const serieConcluida = Number(foco.serie);
     const salvou = await salvarLinhas(foco.uid, (linha) =>
-      linha.numero === foco.serie
+      Number(linha.numero) === serieConcluida
         ? { ...linha, carga: formatarCarga(cargaFinal), repeticoes: String(repsLidas.valor), concluida: true }
         : linha,
     );
@@ -522,6 +660,7 @@ const ExecucaoTreinoPage = () => {
       setProcessando(false);
       return;
     }
+    setToque(null);
     const destino = proximoDestino(exercicios, foco.uid, foco.serie, pulados);
     if (!destino) {
       setFase('resumo');
@@ -554,8 +693,8 @@ const ExecucaoTreinoPage = () => {
 
   const corrigirSerie = async () => {
     if (!foco || !exercicio || processandoRef.current || treino?.realizado) return;
-    const cargaLida = lerCarga(carga);
-    const repsLidas = lerRepeticoes(repeticoes);
+    const cargaLida = lerCarga(cargaRef.current);
+    const repsLidas = lerRepeticoes(repeticoesRef.current);
     const pesoCorporal = exercicio.tipoCarga === 'peso_corporal';
     if (cargaLida.erro || repsLidas.erro || repsLidas.valor === null || (!pesoCorporal && cargaLida.valor === null)) {
       setErroAcao('Para corrigir, informe a carga e as repetições.');
@@ -581,6 +720,7 @@ const ExecucaoTreinoPage = () => {
       setProcessando(false);
       return;
     }
+    setToque(null);
     const pendencia = primeiraPendencia(exercicios, registrosRef.current, pulados);
     if (!pendencia) {
       setFase('resumo');
@@ -970,7 +1110,7 @@ const ExecucaoTreinoPage = () => {
                       disabled={treino.realizado || processando}
                       maxLength={8}
                       $erro={lerCarga(carga).erro}
-                      onChange={(event) => setCarga(event.target.value)}
+                      {...eventosCampo('carga')}
                     />
                   </CampoBloco>
                   <CampoBloco>
@@ -984,7 +1124,7 @@ const ExecucaoTreinoPage = () => {
                       disabled={treino.realizado || processando}
                       maxLength={3}
                       $erro={lerRepeticoes(repeticoes).erro}
-                      onChange={(event) => setRepeticoes(event.target.value.replace(/\D/g, ''))}
+                      {...eventosCampo('repeticoes')}
                     />
                   </CampoBloco>
                 </Campos>
@@ -1182,6 +1322,20 @@ function acompanharAbertura(elemento) {
   pagina.style.scrollBehavior = 'auto';
   pagina.scrollTop += fundo - window.innerHeight;
   pagina.style.scrollBehavior = comportamento;
+}
+
+function registrosConferem(gravados, novas) {
+  return Object.entries(novas).every(([uid, linhas]) =>
+    (linhas || []).every((linha) => {
+      if (!linha.concluida && !linha.carga && !linha.repeticoes) return true;
+      const atual = (gravados?.[uid] || []).find((item) => Number(item.numero) === Number(linha.numero));
+      if (!atual) return false;
+      if (linha.concluida && !atual.concluida) return false;
+      if (linha.carga && !atual.carga) return false;
+      if (linha.repeticoes && !atual.repeticoes) return false;
+      return true;
+    }),
+  );
 }
 
 function primeiraPendencia(exercicios, registros, pulados) {

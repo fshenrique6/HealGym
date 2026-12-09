@@ -134,6 +134,27 @@ public class EmailService {
     return new Result(true, id, false);
   }
 
+  public Result sendRegistrationCode(String email, String code) {
+    if (email == null || code == null || !code.matches("\\d{6}")) {
+      throw new IllegalStateException("Falha ao enviar e-mail de verificação.");
+    }
+    if (!initialized) {
+      throw new IllegalStateException("Serviço de e-mail não configurado.");
+    }
+    String id =
+        send(
+            email,
+            "Confirme seu e-mail - HealGym",
+            registrationTemplate(code),
+            "HealGym: use o código "
+                + code
+                + " para confirmar seu cadastro. Ele expira em 10 minutos. Se você não criou uma conta, ignore este e-mail.",
+            "Falha ao enviar e-mail de verificação.",
+            "Erro ao enviar e-mail de verificação:",
+            false);
+    return new Result(true, id, false);
+  }
+
   private String send(
       String to,
       String subject,
@@ -141,6 +162,17 @@ public class EmailService {
       String text,
       String failureMessage,
       String logPrefix) {
+    return send(to, subject, html, text, failureMessage, logPrefix, true);
+  }
+
+  private String send(
+      String to,
+      String subject,
+      String html,
+      String text,
+      String failureMessage,
+      String logPrefix,
+      boolean registrarCorpo) {
     try {
       Map<String, Object> payload =
           Json.obj("from", emailFrom, "to", to, "subject", subject, "html", html, "text", text);
@@ -158,7 +190,11 @@ public class EmailService {
       HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
       if (response.statusCode() >= 400) {
-        System.err.println(logPrefix + " " + response.body());
+        if (registrarCorpo) {
+          System.err.println(logPrefix + " " + response.body());
+        } else {
+          System.err.println(logPrefix + " status " + response.statusCode());
+        }
         throw new IllegalStateException(failureMessage);
       }
 
@@ -279,14 +315,34 @@ public class EmailService {
         + "    ";
   }
 
+  private String registrationTemplate(String code) {
+    return codeTemplate(
+        "Confirme seu e-mail - HealGym",
+        "Confirme seu e-mail",
+        "Use o código abaixo para concluir o cadastro da sua conta no HealGym.",
+        code,
+        "Se você não criou uma conta no HealGym, ignore este e-mail.");
+  }
+
   private String emailChangeTemplate(String code) {
+    return codeTemplate(
+        "Alteração de e-mail - HealGym",
+        "Alteração de e-mail",
+        "Recebemos uma solicitação para alterar o e-mail da sua conta no HealGym.",
+        code,
+        "Se você não solicitou esta alteração, ignore este e-mail.");
+  }
+
+  private String codeTemplate(String pageTitle, String heading, String intro, String code, String note) {
     return "\n"
         + "      <!DOCTYPE html>\n"
         + "      <html lang=\"pt-BR\">\n"
         + "        <head>\n"
         + "          <meta charset=\"utf-8\">\n"
         + "          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
-        + "          <title>Alteração de e-mail - HealGym</title>\n"
+        + "          <title>"
+        + pageTitle
+        + "</title>\n"
         + "        </head>\n"
         + "        <body style=\"margin:0;padding:0;background-color:#0A0A0A;\">\n"
         + "          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\" style=\"background-color:#0A0A0A;\">\n"
@@ -303,12 +359,16 @@ public class EmailService {
         + "                      <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\">\n"
         + "                        <tr>\n"
         + "                          <td align=\"center\" style=\"padding:0 0 20px 0;\">\n"
-        + "                            <h1 style=\"margin:0;font-family:Georgia,'Times New Roman',Times,serif;font-size:24px;font-weight:600;letter-spacing:2px;color:#C6A964;text-transform:uppercase;line-height:1.3;\">Alteração de e-mail</h1>\n"
+        + "                            <h1 style=\"margin:0;font-family:Georgia,'Times New Roman',Times,serif;font-size:24px;font-weight:600;letter-spacing:2px;color:#C6A964;text-transform:uppercase;line-height:1.3;\">"
+        + heading
+        + "</h1>\n"
         + "                          </td>\n"
         + "                        </tr>\n"
         + "                        <tr>\n"
         + "                          <td align=\"center\" style=\"padding:0 0 28px 0;\">\n"
-        + "                            <p style=\"margin:0;font-family:Georgia,'Times New Roman',Times,serif;font-size:13.5px;line-height:1.8;letter-spacing:0.3px;color:#E0E0E0;\">Recebemos uma solicitação para alterar o e-mail da sua conta no HealGym.</p>\n"
+        + "                            <p style=\"margin:0;font-family:Georgia,'Times New Roman',Times,serif;font-size:13.5px;line-height:1.8;letter-spacing:0.3px;color:#E0E0E0;\">"
+        + intro
+        + "</p>\n"
         + "                          </td>\n"
         + "                        </tr>\n"
         + "                        <tr>\n"
@@ -325,7 +385,9 @@ public class EmailService {
         + "                        </tr>\n"
         + "                        <tr>\n"
         + "                          <td align=\"center\">\n"
-        + "                            <p style=\"margin:0;font-family:Georgia,'Times New Roman',Times,serif;font-size:13px;font-style:italic;line-height:1.6;color:#B3B3B3;\">Se você não solicitou esta alteração, ignore este e-mail.</p>\n"
+        + "                            <p style=\"margin:0;font-family:Georgia,'Times New Roman',Times,serif;font-size:13px;font-style:italic;line-height:1.6;color:#B3B3B3;\">"
+        + note
+        + "</p>\n"
         + "                          </td>\n"
         + "                        </tr>\n"
         + "                      </table>\n"

@@ -34,6 +34,13 @@ import { orientacaoDeCarga, textoAquecimento } from '../utils/orientacaoFicha';
 import { idDoInicio, simplificarTexto, textoReserva } from '../utils/rotina';
 import { observacaoVisivel } from '../utils/observacaoFicha';
 import { seriesPorGrupo } from '../utils/analiseFicha';
+import {
+  exercicioIniciado,
+  falhaAoConsultar,
+  lerSubstituicoes,
+  podeTrocarExercicio,
+  treinoEncerrado,
+} from '../utils/trocaExercicio';
 import DetalhesExercicio from './treino/DetalhesExercicio';
 import VerExecucao from './treino/VerExecucao';
 import RotuloDestaque from './treino/RotuloDestaque';
@@ -138,6 +145,10 @@ const TreinoGeradoPage = () => {
   const [notasAbertas, setNotasAbertas] = useState(false);
   const reduzir = useReducedMotion();
   const [troca, setTroca] = useState(null);
+  const [consultas, setConsultas] = useState({ estado: 'idle', porUid: {} });
+  const [iniciadosExecucao, setIniciadosExecucao] = useState({});
+  const [sessaoEncerrada, setSessaoEncerrada] = useState(false);
+  const [versaoConsulta, setVersaoConsulta] = useState(0);
   const [sessaoAndamento, setSessaoAndamento] = useState(false);
   const [indoExecucao, setIndoExecucao] = useState(false);
   const [ehConsulta, setEhConsulta] = useState(false);
@@ -192,6 +203,9 @@ const TreinoGeradoPage = () => {
     setTecnicaAberta({});
     setNotasAbertas(false);
     setTroca(null);
+    setConsultas({ estado: 'idle', porUid: {} });
+    setIniciadosExecucao({});
+    setSessaoEncerrada(false);
     setSessaoAndamento(false);
     setIndoExecucao(false);
     setEhConsulta(false);
@@ -230,6 +244,12 @@ const TreinoGeradoPage = () => {
               const iniciais = registrosDaExecucao(dados.exercicios, execucao);
               registrosRef.current = iniciais;
               setRegistros(iniciais);
+              const marcas = {};
+              (Array.isArray(execucao?.exercicios) ? execucao.exercicios : []).forEach((entrada) => {
+                if (entrada?.uid && exercicioIniciado(entrada)) marcas[entrada.uid] = true;
+              });
+              setIniciadosExecucao(marcas);
+              setSessaoEncerrada(treinoEncerrado(dados, execucao));
               setSessaoAndamento(Boolean(execucao?.iniciadoEm) && execucao.status !== 'concluida');
               setExecucaoPronta(true);
             })
@@ -293,6 +313,27 @@ const TreinoGeradoPage = () => {
   const bloqueado = treino?.execucaoPermitida === false;
   const podeExcluir = treino?.exclusaoPermitida !== false;
   const podeSalvar = Boolean(treino && !treino.realizado && !bloqueado && execucaoPronta && !erroExecucao);
+  const trocaLiberada = podeSalvar && !sessaoEncerrada;
+
+  useEffect(() => {
+    if (!treino?._id || !trocaLiberada) return undefined;
+    let ativo = true;
+    setConsultas({ estado: 'carregando', porUid: {} });
+    api
+      .getWorkoutSubstitutions(treino._id)
+      .then((resposta) => {
+        if (!ativo) return;
+        const lidas = lerSubstituicoes(resposta);
+        setConsultas(lidas);
+      })
+      .catch(() => {
+        if (!ativo) return;
+        setConsultas({ estado: 'erro', porUid: {} });
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [treino?._id, trocaLiberada, versaoConsulta]);
 
   const salvarAgora = useCallback(() => {
     const atual = treinoRef.current;
@@ -429,42 +470,41 @@ const TreinoGeradoPage = () => {
     );
   };
 
-  const abrirTroca = async (exercicio, index) => {
+  const abrirTroca = (exercicio, index) => {
     const uid = uidDoExercicio(exercicio, index);
-    setTroca({ uid, nome: exercicio.nome, carregando: true, opcoes: [], erro: '' });
-    try {
-      const resposta = await api.getExerciseAlternatives(treino._id, uid);
+    const consulta = consultas.porUid[uid];
+    const iniciado =
+      contarConcluidas(registrosRef.current[uid]) > 0 ||
+      Boolean(iniciadosExecucao[uid]) ||
+      Boolean(consulta?.iniciado);
+    if (!podeTrocarExercicio({ editavel: trocaLiberada, iniciado, consulta })) return;
+    setTroca({ uid, nome: exercicio.nome, opcoes: consulta.opcoes, erro: '' });
+  };
+
+  const executarTroca = async (opcao) => {
+    if (!troca || !opcao) return;
+    const consulta = consultas.porUid[troca.uid];
+    const iniciado =
+      contarConcluidas(registrosRef.current[troca.uid]) > 0 ||
+      Boolean(iniciadosExecucao[troca.uid]) ||
+      Boolean(consulta?.iniciado);
+    if (iniciado || sessaoEncerrada || treino?.realizado) {
+      setIniciadosExecucao((atual) => ({ ...atual, [troca.uid]: true }));
       setTroca((atual) =>
-        atual && atual.uid === uid
+        atual
           ? {
               ...atual,
-              carregando: false,
-              opcoes: Array.isArray(resposta?.data) ? resposta.data : [],
-              temSeriesConcluidas:
-                Boolean(resposta?.temSeriesConcluidas) ||
-                contarConcluidas(registrosRef.current[uid]) > 0,
+              enviando: false,
+              erro: 'Este exercício já foi iniciado e não pode ser substituído.',
             }
           : atual,
       );
-    } catch {
-      setTroca((atual) =>
-        atual && atual.uid === uid
-          ? { ...atual, carregando: false, erro: 'Não foi possível buscar alternativas agora.' }
-          : atual,
-      );
-    }
-  };
-
-  const executarTroca = async (opcao, confirmar) => {
-    if (!troca) return;
-    if (troca.temSeriesConcluidas && !confirmar) {
-      setTroca({ ...troca, confirmar: opcao });
       return;
     }
     setTroca({ ...troca, enviando: true });
     await salvarAgora();
     try {
-      const resposta = await api.swapExercise(treino._id, troca.uid, opcao.exercicioId, confirmar);
+      const resposta = await api.swapExercise(treino._id, troca.uid, opcao.exercicioId);
       if (resposta?.success && resposta.data) {
         const atualizado = resposta.data;
         const novos = {};
@@ -476,19 +516,19 @@ const TreinoGeradoPage = () => {
         setRegistros(novos);
         setTreino(atualizado);
         setTroca(null);
+        setVersaoConsulta((atual) => atual + 1);
         carregarProgresso(atualizado.exercicios, atualizado._id);
       }
     } catch (error) {
-      if (error?.response?.status === 409 && error.response.data?.requerConfirmacao) {
-        setTroca((atual) => (atual ? { ...atual, enviando: false, temSeriesConcluidas: true, confirmar: opcao } : atual));
-        return;
+      if (error?.response?.status === 409) {
+        setIniciadosExecucao((atual) => ({ ...atual, [troca.uid]: true }));
       }
       setTroca((atual) =>
         atual
           ? {
               ...atual,
               enviando: false,
-              erro: error?.response?.data?.message || 'Não foi possível trocar o exercício.',
+              erro: error?.response?.data?.message || error?.message || 'Não foi possível trocar o exercício.',
             }
           : atual,
       );
@@ -529,45 +569,33 @@ const TreinoGeradoPage = () => {
       />
 
       <DialogoAcao
-        aberto={Boolean(troca) && !modalAberto}
+        aberto={Boolean(troca) && !modalAberto && (Boolean(troca?.erro) || troca?.opcoes?.length > 0)}
         titulo="Trocar exercício"
         subtitulo={troca?.nome}
         icone={<FiRepeat />}
-        tipo={troca?.confirmar ? 'confirmar' : 'painel'}
+        tipo="painel"
         mensagem={
-          troca?.confirmar
-            ? `${troca.nome} já tem séries concluídas. Ao trocar por ${troca.confirmar.nome}, os registros feitos continuam no histórico, e as séries do novo exercício começam em branco.`
-            : troca?.carregando
-              ? 'Buscando alternativas equivalentes…'
-              : troca?.erro
-                ? troca.erro
-                : troca && troca.opcoes.length === 0
-                  ? `Não há alternativa equivalente para ${troca.nome} que caiba na duração escolhida.`
-                  : troca
-                    ? `Alternativas equivalentes para ${troca.nome}:`
-                    : ''
+          troca?.erro
+            ? troca.erro
+            : troca
+              ? `Alternativas equivalentes para ${troca.nome}:`
+              : ''
         }
-        rotuloCancelar={troca?.confirmar ? 'Voltar' : 'Cancelar'}
-        rotuloConfirmar={troca?.enviando ? 'Trocando…' : 'Confirmar troca'}
+        rotuloCancelar="Cancelar"
         confirmarDesabilitado={Boolean(troca?.enviando)}
         onCancelar={() => {
           if (troca?.enviando) return;
-          if (troca?.confirmar) {
-            setTroca({ ...troca, confirmar: null });
-            return;
-          }
           setTroca(null);
         }}
-        onConfirmar={() => troca?.confirmar && executarTroca(troca.confirmar, true)}
       >
-        {troca && !troca.confirmar && !troca.carregando && !troca.erro && troca.opcoes.length > 0 && (
+        {troca && !troca.erro && troca.opcoes.length > 0 && (
           <AlternativasLista>
             {troca.opcoes.map((opcao) => (
               <AlternativaItem
                 key={opcao.exercicioId}
                 type="button"
                 disabled={troca.enviando}
-                onClick={() => executarTroca(opcao, false)}
+                onClick={() => executarTroca(opcao)}
               >
                 {opcao.nome}
                 <span>
@@ -665,6 +693,18 @@ const TreinoGeradoPage = () => {
                   )}
                 </AnimatePresence>
               </BlocoExtra>
+            )}
+
+            {consultas.estado === 'erro' && trocaLiberada && (
+              <Aviso $tipo="atencao">
+                <FiAlertCircle aria-hidden="true" />
+                <p>
+                  Não foi possível verificar quais exercícios podem ser substituídos.
+                  <BotaoTexto type="button" onClick={() => setVersaoConsulta((atual) => atual + 1)}>
+                    Tentar de novo
+                  </BotaoTexto>
+                </p>
+              </Aviso>
             )}
 
             <ListaExercicios>
@@ -769,12 +809,30 @@ const TreinoGeradoPage = () => {
                                 {aberta ? <FiChevronUp aria-hidden="true" /> : <FiChevronDown aria-hidden="true" />}
                                 Cuidados
                               </BotaoTexto>
-                              {editavel && (
+                              {podeTrocarExercicio({
+                                editavel: trocaLiberada,
+                                iniciado:
+                                  concluidas > 0 ||
+                                  Boolean(iniciadosExecucao[uid]) ||
+                                  Boolean(consultas.porUid[uid]?.iniciado),
+                                consulta: consultas.porUid[uid],
+                              }) && (
                                 <BotaoTexto type="button" onClick={() => abrirTroca(exercicio, index)}>
                                   <FiRepeat aria-hidden="true" />
                                   Trocar
                                 </BotaoTexto>
                               )}
+                              {trocaLiberada &&
+                                falhaAoConsultar(consultas.porUid[uid]) &&
+                                concluidas === 0 &&
+                                !iniciadosExecucao[uid] && (
+                                  <BotaoTexto
+                                    type="button"
+                                    onClick={() => setVersaoConsulta((atual) => atual + 1)}
+                                  >
+                                    Não foi possível verificar as substituições. Tentar de novo
+                                  </BotaoTexto>
+                                )}
                             </AcoesDoExercicio>
 
                             <AnimatePresence initial={false}>

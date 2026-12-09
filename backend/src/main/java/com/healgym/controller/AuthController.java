@@ -5,6 +5,8 @@ import com.healgym.repository.UserRepository;
 import com.healgym.security.AuthService;
 import com.healgym.security.JwtService;
 import com.healgym.security.RateLimiter;
+import com.healgym.service.CadastroRepositorio;
+import com.healgym.service.CadastroServico;
 import com.healgym.service.EmailService;
 import com.healgym.util.Js;
 import com.healgym.util.Json;
@@ -49,6 +51,9 @@ public class AuthController extends BaseController {
   private static final RateLimiter EMAIL_CHANGE_LIMITER =
       new RateLimiter(
           WINDOW, 5, "Muitas solicitações de alteração de e-mail. Tente novamente em alguns minutos.");
+  private static final RateLimiter REGISTRATION_LIMITER =
+      new RateLimiter(
+          WINDOW, 10, "Muitas tentativas de cadastro. Tente novamente em alguns minutos.");
   private static final long EMAIL_CHANGE_COOLDOWN_MS = 60L * 1000;
   private static final int EMAIL_CHANGE_MAX_ATTEMPTS = 5;
 
@@ -62,18 +67,24 @@ public class AuthController extends BaseController {
   private final AuthService auth;
   private final JwtService jwt;
   private final EmailService emailService;
+  private final CadastroServico cadastros;
 
   public AuthController(
-      UserRepository users, AuthService auth, JwtService jwt, EmailService emailService) {
+      UserRepository users,
+      AuthService auth,
+      JwtService jwt,
+      EmailService emailService,
+      CadastroRepositorio cadastros) {
     this.users = users;
     this.auth = auth;
     this.jwt = jwt;
     this.emailService = emailService;
+    this.cadastros = new CadastroServico(cadastros, emailService::sendRegistrationCode);
   }
 
   @PostMapping("/register")
   public ResponseEntity<Object> register(HttpServletRequest request, HttpServletResponse response) {
-    AUTHENTICATION_LIMITER.check(request, response);
+    REGISTRATION_LIMITER.check(request, response);
 
     Map<String, Object> body = body(request);
     Validator validator = new Validator(body);
@@ -99,24 +110,40 @@ public class AuthController extends BaseController {
       String name = Js.toStr(body.get("name"));
       String email = Js.toStr(body.get("email"));
       String password = Js.toStr(body.get("password"));
+      cadastros.solicitar(name, email, password);
+      return ok(
+          Json.obj(
+              "message",
+              "Enviamos um código de verificação para o seu e-mail.",
+              "verificationRequired",
+              true));
+    } catch (CadastroServico.Falha e) {
+      throw error(e.status, e.getMessage());
+    } catch (ApiException e) {
+      throw e;
+    } catch (User.ValidationFailure e) {
+      throw error(400, e.getMessage());
+    } catch (Exception e) {
+      System.err.println("Erro no registro: " + e.getClass().getSimpleName());
+      throw internalError();
+    }
+  }
 
-      User existingUser = users.findOne(Filters.eq("email", email));
-      if (existingUser != null) {
-        throw error(400, "E-mail já está em uso");
-      }
-
-      User user = new User();
-      user.setName(name);
-      user.setEmail(email);
-      user.setPassword(password);
-
-      users.save(user, true);
-
+  @PostMapping("/register/confirm")
+  public ResponseEntity<Object> confirmRegister(
+      HttpServletRequest request, HttpServletResponse response) {
+    REGISTRATION_LIMITER.check(request, response);
+    Map<String, Object> body = body(request);
+    String email = emailNormalizado(body, "email");
+    String code = Js.trim(Js.toStr(body.get("code")));
+    if (!code.matches("\\d{6}")) {
+      throw error(400, "Código inválido");
+    }
+    try {
+      User user = cadastros.confirmar(email, code);
       String token = jwt.sign(user.getId().toHexString());
-
       user.setLastLogin(new Date());
       users.save(user, true);
-
       return json(
           201,
           Json.obj(
@@ -133,14 +160,51 @@ public class AuthController extends BaseController {
                   "createdAt", user.getCreatedAt(),
                   "profileSetupCompleted", user.isProfileSetupCompleted(),
                   "profile", user.getProfile().toDocument())));
+    } catch (CadastroServico.Falha e) {
+      throw error(e.status, e.getMessage());
     } catch (ApiException e) {
       throw e;
     } catch (User.ValidationFailure e) {
       throw error(400, e.getMessage());
     } catch (Exception e) {
-      System.err.println("Erro no registro: " + e);
+      System.err.println("Erro ao confirmar cadastro: " + e.getClass().getSimpleName());
       throw internalError();
     }
+  }
+
+  @PostMapping("/register/resend")
+  public ResponseEntity<Object> resendRegister(
+      HttpServletRequest request, HttpServletResponse response) {
+    REGISTRATION_LIMITER.check(request, response);
+    Map<String, Object> body = body(request);
+    String email = emailNormalizado(body, "email");
+    try {
+      cadastros.reenviar(email);
+      return ok(Json.obj("message", "Enviamos um novo código de verificação para o seu e-mail."));
+    } catch (CadastroServico.Falha e) {
+      throw error(e.status, e.getMessage());
+    } catch (ApiException e) {
+      throw e;
+    } catch (Exception e) {
+      System.err.println("Erro ao reenviar código de cadastro: " + e.getClass().getSimpleName());
+      throw internalError();
+    }
+  }
+
+  private String emailNormalizado(Map<String, Object> body, String campo) {
+    String emailInput = Js.trim(Js.toStr(body.get(campo)));
+    if (emailInput.isEmpty()) {
+      throw error(400, "E-mail é obrigatório");
+    }
+    body.put(campo, emailInput);
+    Validator validator = new Validator(body);
+    validator.field(campo).isEmail("E-mail inválido").normalizeEmail();
+    failOnValidationErrors(validator);
+    Object normalized = body.get(campo);
+    if (!(normalized instanceof String) || ((String) normalized).isEmpty()) {
+      throw error(400, "E-mail inválido");
+    }
+    return (String) normalized;
   }
 
   @PostMapping("/login")
@@ -172,6 +236,10 @@ public class AuthController extends BaseController {
 
       if (!user.comparePassword((String) password)) {
         throw error(401, "Credenciais inválidas");
+      }
+
+      if (!user.isEmailVerified()) {
+        throw error(403, "Confirme seu e-mail antes de acessar.");
       }
 
       String token = jwt.sign(user.getId().toHexString());

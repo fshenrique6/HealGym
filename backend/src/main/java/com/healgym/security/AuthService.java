@@ -53,6 +53,10 @@ public class AuthService {
             401, Json.obj("error", "Conta desativada. Entre em contato com o suporte."));
       }
 
+      if (!user.isEmailVerified()) {
+        throw new ApiException(403, Json.obj("error", "Confirme seu e-mail antes de acessar."));
+      }
+
       return user;
     } catch (ApiException e) {
       throw e;

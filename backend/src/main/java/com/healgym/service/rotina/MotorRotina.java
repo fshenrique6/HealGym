@@ -293,6 +293,25 @@ public final class MotorRotina {
       String foco,
       PerfilInterpretado p,
       int minutos) {
+    return opcoesDeTroca(itens, posicao, foco, p, minutos, MAX_ALTERNATIVAS);
+  }
+
+  public static boolean existeOpcaoDeTroca(
+      List<Map<String, Object>> itens,
+      int posicao,
+      String foco,
+      PerfilInterpretado p,
+      int minutos) {
+    return !opcoesDeTroca(itens, posicao, foco, p, minutos, 1).isEmpty();
+  }
+
+  private static List<Map<String, Object>> opcoesDeTroca(
+      List<Map<String, Object>> itens,
+      int posicao,
+      String foco,
+      PerfilInterpretado p,
+      int minutos,
+      int limite) {
     int indice = indice(itens, posicao);
     Map<String, Object> atual = itens.get(indice);
     String padraoAtual = String.valueOf(atual.get("padrao"));
@@ -340,7 +359,7 @@ public final class MotorRotina {
     int segundosAtuais = SessionPlanner.segundosTotais(itens, minutos);
     List<Map<String, Object>> opcoes = new ArrayList<>();
     for (ExerciseDatabase.Exercise e : candidatos) {
-      if (opcoes.size() >= MAX_ALTERNATIVAS) {
+      if (opcoes.size() >= limite) {
         break;
       }
       int series = MontadorSessao.numero(atual.get("series"));

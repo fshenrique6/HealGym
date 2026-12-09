@@ -11,7 +11,7 @@ const impacto = (diferenca) => {
   return minutos > 0 ? `+${minutos} min no treino` : `${minutos} min no treino`;
 };
 
-const TrocaExercicioDialog = ({ alvo, carregar, onEscolher, onFechar, aplicando }) => {
+const TrocaExercicioDialog = ({ alvo, carregar, onEscolher, onFechar, onSemOpcoes, aplicando }) => {
   const [estado, setEstado] = useState({ carregando: true, opcoes: [], erro: '' });
   const [tentativa, setTentativa] = useState(0);
 
@@ -21,7 +21,16 @@ const TrocaExercicioDialog = ({ alvo, carregar, onEscolher, onFechar, aplicando 
     setEstado({ carregando: true, opcoes: [], erro: '' });
     carregar(alvo.sessao, alvo.posicao)
       .then((resposta) => {
-        if (ativo) setEstado({ carregando: false, opcoes: resposta?.data || [], erro: '' });
+        if (!ativo) return;
+        if (!resposta || !Array.isArray(resposta.data)) {
+          setEstado({
+            carregando: false,
+            opcoes: [],
+            erro: 'Não foi possível buscar as alternativas.',
+          });
+          return;
+        }
+        setEstado({ carregando: false, opcoes: resposta.data, erro: '' });
       })
       .catch((error) => {
         if (ativo) {
@@ -36,6 +45,15 @@ const TrocaExercicioDialog = ({ alvo, carregar, onEscolher, onFechar, aplicando 
       ativo = false;
     };
   }, [alvo, carregar, tentativa]);
+
+  useEffect(() => {
+    if (!alvo || estado.carregando || estado.erro || estado.opcoes.length > 0) return;
+    onSemOpcoes?.();
+  }, [alvo, estado, onSemOpcoes]);
+
+  if (alvo && !estado.carregando && !estado.erro && estado.opcoes.length === 0) {
+    return null;
+  }
 
   return (
     <DialogoAcao
@@ -68,15 +86,7 @@ const TrocaExercicioDialog = ({ alvo, carregar, onEscolher, onFechar, aplicando 
             </BotaoSecundario>
           </Aviso>
         )}
-        {!estado.carregando && !estado.erro && estado.opcoes.length === 0 && (
-          <Aviso $tipo="info">
-            <p>
-              Não há alternativa compatível para este exercício com as suas preferências. Ele
-              continua no treino.
-            </p>
-          </Aviso>
-        )}
-        {!estado.carregando && estado.opcoes.length > 0 && (
+        {!estado.carregando && !estado.erro && estado.opcoes.length > 0 && (
           <Lista>
             {estado.opcoes.map((opcao) => (
               <li key={opcao.exercicioId}>

@@ -318,6 +318,7 @@ public final class RotinaServico {
     Entrada entrada = ler(usuario, corpo);
     MotorRotina.Proposta proposta = gerar(entrada);
     Map<String, Object> resposta = proposta.toMap();
+    anotarSubstituicoes(proposta, resposta);
     Document ativa = armazem.ativa(usuario.getId());
     resposta.put("baseVersao", ativa == null ? null : numero(ativa.get("versao")));
     resposta.put(
@@ -325,6 +326,45 @@ public final class RotinaServico {
     resposta.put("sessoesEmAndamento", ativa == null ? new ArrayList<>() : sessoesAbertas(usuario.getId(), ativa));
     resposta.put("perfilEntrada", entrada.perfilCampos);
     return resposta;
+  }
+
+  @SuppressWarnings("unchecked")
+  static void anotarSubstituicoes(MotorRotina.Proposta proposta, Map<String, Object> resposta) {
+    Object sessoes = resposta.get("sessoes");
+    if (!(sessoes instanceof List) || proposta == null) {
+      return;
+    }
+    Map<String, MontadorSessao.Sessao> porCodigo = new LinkedHashMap<>();
+    for (MontadorSessao.Sessao sessao : proposta.sessoes) {
+      porCodigo.put(sessao.codigo, sessao);
+    }
+    for (Object bruta : (List<Object>) sessoes) {
+      if (!(bruta instanceof Map)) {
+        continue;
+      }
+      Map<String, Object> mapa = (Map<String, Object>) bruta;
+      MontadorSessao.Sessao origem = porCodigo.get(String.valueOf(mapa.get("codigo")));
+      Object exercicios = mapa.get("exercicios");
+      if (origem == null || !(exercicios instanceof List)) {
+        continue;
+      }
+      for (Object itemBruto : (List<Object>) exercicios) {
+        if (!(itemBruto instanceof Map)) {
+          continue;
+        }
+        Map<String, Object> item = (Map<String, Object>) itemBruto;
+        int posicao = MontadorSessao.numero(item.get("posicao"));
+        try {
+          item.put(
+              "temSubstituicao",
+              MotorRotina.existeOpcaoDeTroca(
+                  origem.itens, posicao, origem.modelo.foco, proposta.perfil, origem.minutos));
+        } catch (RuntimeException e) {
+          item.remove("temSubstituicao");
+          item.put("substituicaoConsulta", "erro");
+        }
+      }
+    }
   }
 
   /** Opções de troca para um exercício da prévia. Não grava nada. */

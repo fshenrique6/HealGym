@@ -8,6 +8,7 @@ import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.Indexes;
+import java.util.concurrent.TimeUnit;
 import jakarta.annotation.PreDestroy;
 import org.bson.Document;
 import org.springframework.stereotype.Component;
@@ -46,6 +47,10 @@ public class Db {
     return database.getCollection("training_routines");
   }
 
+  public MongoCollection<Document> pendingRegistrations() {
+    return database.getCollection("pending_registrations");
+  }
+
   public void ping() {
     database.runCommand(new Document("ping", 1));
   }
@@ -54,6 +59,12 @@ public class Db {
     try {
       users().createIndex(Indexes.ascending("email"), new IndexOptions().unique(true));
       users().createIndex(Indexes.descending("createdAt"));
+      pendingRegistrations()
+          .createIndex(Indexes.ascending("email"), new IndexOptions().unique(true));
+      pendingRegistrations()
+          .createIndex(
+              Indexes.ascending("expiraDocumento"),
+              new IndexOptions().expireAfter(0L, TimeUnit.SECONDS));
       workouts()
           .createIndex(
               Indexes.compoundIndex(Indexes.ascending("user"), Indexes.descending("createdAt")));

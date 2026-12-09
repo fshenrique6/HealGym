@@ -1,14 +1,18 @@
 import styled from 'styled-components';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { validateEmail, validateRequiredPassword } from '../utils/authValidation';
+import { falhaDeCadastro, tipoDeRetorno } from '../utils/cadastro';
 import '../styles/RegisterPage.css';
 const RegisterPage = () => {
   const navigate = useNavigate();
   const formRef = useRef(null);
-  const { register, loading, isAuthenticated } = useAuth();
+  const { requestRegistration, confirmRegistration, resendRegistration, loading, isAuthenticated } = useAuth();
+  const reduzir = useReducedMotion();
+  const entrar = reduzir ? { duration: 0 } : { duration: 0.8, ease: [0.22, 1, 0.36, 1] };
+  const sair = reduzir ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] };
   useEffect(() => {
     if (!loading && isAuthenticated) {
       navigate('/dashboard');
@@ -37,6 +41,22 @@ const RegisterPage = () => {
   const [touched, setTouched] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState('');
+  const [mensagemTipo, setMensagemTipo] = useState('');
+  const [etapa, setEtapa] = useState('dados');
+  const [codigo, setCodigo] = useState('');
+  const [reenvioEm, setReenvioEm] = useState(0);
+  useEffect(() => {
+    if (reenvioEm <= 0) return undefined;
+    const temporizador = setTimeout(() => setReenvioEm((atual) => Math.max(0, atual - 1)), 1000);
+    return () => clearTimeout(temporizador);
+  }, [reenvioEm]);
+  const mostrarFalha = (error) => {
+    const falha = falhaDeCadastro(error);
+    setSubmitMessage(falha.texto);
+    setMensagemTipo('erro');
+    if (/aguarde um minuto/i.test(falha.texto)) setEtapa('codigo');
+    return falha;
+  };
   const validateField = (name, value) => {
     let error = '';
     switch (name) {
@@ -135,6 +155,7 @@ const RegisterPage = () => {
     }
     setIsSubmitting(true);
     setSubmitMessage('');
+    setMensagemTipo('');
     try {
       const userData = {
         name: formData.name.trim(),
@@ -142,18 +163,16 @@ const RegisterPage = () => {
         password: formData.password,
         confirmPassword: formData.confirmPassword,
       };
-      await register(userData);
-      setSubmitMessage('Cadastro realizado com sucesso! Redirecionando...');
-      setTimeout(() => {
-        navigate('/profile-setup');
-      }, 2000);
+      const resposta = await requestRegistration(userData);
+      const texto = resposta?.message || 'Enviamos um código de verificação para o seu e-mail.';
+      setEtapa('codigo');
+      setCodigo('');
+      setReenvioEm(60);
+      setSubmitMessage(texto);
+      setMensagemTipo(tipoDeRetorno(texto));
     } catch (error) {
-      const message = error.message || 'Erro ao realizar cadastro. Tente novamente.';
-
-      setSubmitMessage(message);
-    
-      const emailJaExiste = /e-?mail.*(em uso|cadastrad|já existe|utilizad)/i.test(message);
-    
+      const falha = mostrarFalha(error);
+      const emailJaExiste = /e-?mail.*(em uso|cadastrad|já existe|utilizad)/i.test(falha.texto);
       if (emailJaExiste) {
         setTimeout(() => {
           formRef.current?.parentElement?.scrollBy({
@@ -163,6 +182,46 @@ const RegisterPage = () => {
         }, 100);
       }
      } finally {
+      setIsSubmitting(false);
+    }
+  };
+  const confirmarCodigo = async () => {
+    if (!/^\d{6}$/.test(codigo)) {
+      setSubmitMessage('Código inválido');
+      setMensagemTipo('erro');
+      return;
+    }
+    setIsSubmitting(true);
+    setSubmitMessage('');
+    setMensagemTipo('');
+    try {
+      const resposta = await confirmRegistration(formData.email.toLowerCase().trim(), codigo);
+      const texto = resposta?.message || 'Usuário criado com sucesso';
+      setSubmitMessage(texto);
+      setMensagemTipo('sucesso');
+      setTimeout(() => {
+        navigate('/profile-setup');
+      }, 2000);
+    } catch (error) {
+      mostrarFalha(error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+  const reenviarCodigo = async () => {
+    if (reenvioEm > 0 || isSubmitting) return;
+    setIsSubmitting(true);
+    setSubmitMessage('');
+    setMensagemTipo('');
+    try {
+      const resposta = await resendRegistration(formData.email.toLowerCase().trim());
+      const texto = resposta?.message || 'Enviamos um novo código de verificação para o seu e-mail.';
+      setReenvioEm(60);
+      setSubmitMessage(texto);
+      setMensagemTipo(tipoDeRetorno(texto));
+    } catch (error) {
+      mostrarFalha(error);
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -210,8 +269,84 @@ const RegisterPage = () => {
         transition={{ duration: 0.8 }}
       >
           <FormTitle>Criar Conta</FormTitle>
-          <FormSubtitle>Comece sua jornada fitness hoje</FormSubtitle>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <FormSubtitle
+              key={etapa}
+              initial={reduzir ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduzir ? { opacity: 1 } : { opacity: 0, y: -8 }}
+              transition={{ ...entrar, exit: sair }}
+            >
+              {etapa === 'codigo'
+                ? `Digite o código enviado para ${formData.email.trim()}`
+                : 'Comece sua jornada fitness hoje'}
+            </FormSubtitle>
+          </AnimatePresence>
           <FormContainer>
+            <AnimatePresence mode="popLayout" initial={false}>
+            {etapa === 'codigo' ? (
+              <EtapaCampos
+                key="codigo"
+                initial={reduzir ? false : { opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduzir ? { opacity: 1 } : { opacity: 0, y: -12 }}
+                transition={{ ...entrar, exit: sair }}
+              >
+                <InputGroup>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    name="code"
+                    maxLength={6}
+                    placeholder="Código de 6 dígitos"
+                    value={codigo}
+                    onChange={(event) => {
+                      setCodigo(event.target.value.replace(/\D/g, '').slice(0, 6));
+                      setSubmitMessage('');
+                      setMensagemTipo('');
+                    }}
+                    aria-label="Código de verificação"
+                  />
+                </InputGroup>
+                <RegisterButton
+                  onClick={(event) => {
+                    event.preventDefault();
+                    confirmarCodigo();
+                  }}
+                  disabled={isSubmitting || loading}
+                >
+                  {isSubmitting || loading ? 'Confirmando...' : 'Confirmar código'}
+                </RegisterButton>
+                <CodeActions>
+                  <TextButton
+                    type="button"
+                    onClick={reenviarCodigo}
+                    disabled={isSubmitting || reenvioEm > 0}
+                  >
+                    {reenvioEm > 0 ? `Reenviar código (${reenvioEm}s)` : 'Reenviar código'}
+                  </TextButton>
+                  <TextButton
+                    type="button"
+                    onClick={() => {
+                      setEtapa('dados');
+                      setSubmitMessage('');
+                      setMensagemTipo('');
+                    }}
+                    disabled={isSubmitting}
+                  >
+                    Voltar
+                  </TextButton>
+                </CodeActions>
+              </EtapaCampos>
+            ) : (
+              <EtapaCampos
+                key="dados"
+                initial={reduzir ? false : { opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduzir ? { opacity: 1 } : { opacity: 0, y: -12 }}
+                transition={{ ...entrar, exit: sair }}
+              >
             <InputGroup>
               <Input
                 type="text"
@@ -319,15 +454,23 @@ const RegisterPage = () => {
             >
               {isSubmitting || loading ? 'Cadastrando...' : 'Cadastrar'}
             </RegisterButton>
+              </EtapaCampos>
+            )}
+            </AnimatePresence>
+            <AnimatePresence>
             {submitMessage && (
               <SubmitMessage
-                initial={{ opacity: 0, y: 10 }}
+                key={submitMessage}
+                initial={reduzir ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className={submitMessage.includes('sucesso') ? 'success' : 'error'}
+                exit={reduzir ? { opacity: 1 } : { opacity: 0, y: -10 }}
+                transition={reduzir ? { duration: 0 } : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className={mensagemTipo === 'sucesso' || mensagemTipo === 'info' ? 'success' : 'error'}
               >
                 {submitMessage}
               </SubmitMessage>
             )}
+            </AnimatePresence>
           </FormContainer>
           <LoginText>
             Já tem uma conta? <LoginLink onClick={() => navigate('/login')}>Entrar</LoginLink>
@@ -404,7 +547,7 @@ const FormTitle = styled.h1`
   padding-left: 0.14em;
   cursor: default;
 `;
-const FormSubtitle = styled.p`
+const FormSubtitle = styled(motion.p)`
   font-size: 1rem;
   line-height: 1.3;
   color: var(--text-secondary);
@@ -413,6 +556,11 @@ const FormSubtitle = styled.p`
   font-family: 'Cormorant', serif;
   letter-spacing: 0.04em;
   cursor: default;
+`;
+const EtapaCampos = styled(motion.div)`
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 `;
 const FormContainer = styled.form`
   display: flex;
@@ -577,6 +725,32 @@ const LoginText = styled.p`
   font-size: 0.82rem;
   line-height: 1.3;
   cursor: default;
+`;
+const CodeActions = styled.div`
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+`;
+const TextButton = styled.button`
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-family: 'Cormorant', serif;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: color 0.3s ease, opacity 0.3s ease;
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  &:hover:not(:disabled) {
+    color: var(--accent-light);
+    text-decoration: underline;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 `;
 const LoginLink = styled.span`
   color: var(--accent);
