@@ -1,4 +1,4 @@
-import { musculoPrincipalLegivel } from './detalheExercicio';
+import { musculoPrincipalLegivel } from './detalheExercicio.js';
 
 const ROTULOS_EQUIPAMENTO = {
   banco: 'Banco',
@@ -146,11 +146,15 @@ function linhaTemDados(linha) {
   return Boolean(linha.concluida || linha.carga || linha.repeticoes || linha.rir !== null);
 }
 
-export function montarPayload(registros) {
+export function montarPayload(registros, uidsIncluidos) {
   const exercicios = [];
+  const incluir = new Set(uidsIncluidos || []);
   let invalido = false;
   Object.entries(registros).forEach(([uid, linhas]) => {
-    if (!linhas.some(linhaTemDados)) return;
+    if (!linhas.some(linhaTemDados)) {
+      if (incluir.has(uid)) exercicios.push({ uid, series: [] });
+      return;
+    }
     const series = [];
     linhas.forEach((linha) => {
       if (!linhaTemDados(linha)) return;
@@ -171,6 +175,144 @@ export function montarPayload(registros) {
     exercicios.push({ uid, series });
   });
   return { exercicios, invalido };
+}
+
+function textoPreenchido(valor) {
+  return valor !== null && valor !== undefined && String(valor).trim() !== '';
+}
+
+function mesmoTexto(campo, esquerda, direita) {
+  if (campo === 'repeticoes') {
+    const primeiro = lerRepeticoes(esquerda);
+    const segundo = lerRepeticoes(direita);
+    if (primeiro.erro || segundo.erro) return String(esquerda) === String(direita);
+    return primeiro.valor === segundo.valor;
+  }
+  const primeiro = lerCarga(esquerda);
+  const segundo = lerCarga(direita);
+  if (primeiro.erro || segundo.erro) return String(esquerda) === String(direita);
+  return primeiro.valor === segundo.valor;
+}
+
+export function valoresHerdados(linhas, numero) {
+  const anterior = (linhas || []).find((linha) => Number(linha.numero) === Number(numero) - 1);
+  if (!anterior?.concluida) return null;
+  const carga = anterior.carga === null || anterior.carga === undefined ? '' : String(anterior.carga);
+  const repeticoes =
+    anterior.repeticoes === null || anterior.repeticoes === undefined ? '' : String(anterior.repeticoes);
+  if (!textoPreenchido(carga) && !textoPreenchido(repeticoes)) return null;
+  return { carga, repeticoes };
+}
+
+function origemDoCampo(salva, campo, herdada, concluida) {
+  const valorSalvo = salva ? String(salva[campo] ?? '') : '';
+  const valorHerdado = herdada ? String(herdada[campo] ?? '') : '';
+  if (concluida) return 'gravada';
+  if (!textoPreenchido(valorSalvo)) return textoPreenchido(valorHerdado) ? 'herdada' : 'vazia';
+  if (textoPreenchido(valorHerdado) && mesmoTexto(campo, valorSalvo, valorHerdado)) return 'herdada';
+  return 'gravada';
+}
+
+export function preenchimentoDaSerie(linhas, numero, salva) {
+  const herdada = valoresHerdados(linhas, numero);
+  const concluida = Boolean(salva?.concluida);
+  const cargaSalva = salva ? String(salva.carga ?? '') : '';
+  const repsSalvas = salva ? String(salva.repeticoes ?? '') : '';
+  const carga = concluida || textoPreenchido(cargaSalva) ? cargaSalva : herdada?.carga || '';
+  const repeticoes = concluida || textoPreenchido(repsSalvas) ? repsSalvas : herdada?.repeticoes || '';
+  return {
+    carga,
+    repeticoes,
+    concluida,
+    origemCarga: origemDoCampo(salva, 'carga', herdada, concluida),
+    origemRepeticoes: origemDoCampo(salva, 'repeticoes', herdada, concluida),
+    herdada,
+  };
+}
+
+export function preenchimentoDoAquecimento(registro) {
+  const concluida = Boolean(registro?.concluida);
+  const carga =
+    registro?.carga === null || registro?.carga === undefined || registro?.carga === ''
+      ? ''
+      : formatarCarga(registro.carga);
+  const repeticoes =
+    registro?.repeticoes === null || registro?.repeticoes === undefined || registro?.repeticoes === ''
+      ? ''
+      : String(registro.repeticoes);
+  return {
+    carga,
+    repeticoes,
+    concluida,
+    origemCarga: concluida || textoPreenchido(carga) ? 'gravada' : 'vazia',
+    origemRepeticoes: concluida || textoPreenchido(repeticoes) ? 'gravada' : 'vazia',
+    herdada: null,
+  };
+}
+
+export function aoFocarCampo(campo) {
+  if (!campo || campo.origem !== 'herdada') return campo;
+  return { ...campo, valor: '', origem: 'limpa' };
+}
+
+export function aoSairCampo(campo) {
+  if (!campo || campo.origem !== 'limpa' || textoPreenchido(campo.valor)) return campo;
+  const herdado = campo.herdado ?? '';
+  return { ...campo, valor: herdado, origem: textoPreenchido(herdado) ? 'herdada' : 'vazia' };
+}
+
+export function aoEditarCampo(campo, valor) {
+  const texto = valor ?? '';
+  if (campo?.origem === 'limpa' && !textoPreenchido(texto)) return { ...campo, valor: texto };
+  return { ...(campo || {}), valor: texto, origem: 'manual' };
+}
+
+export function rascunhoManual(linhas, numero, carga, repeticoes) {
+  const herdada = valoresHerdados(linhas, numero);
+  const cargaTexto = carga === null || carga === undefined ? '' : String(carga);
+  const repsTexto = repeticoes === null || repeticoes === undefined ? '' : String(repeticoes);
+  const cargaIgual = herdada ? mesmoTexto('carga', cargaTexto, herdada.carga) : !textoPreenchido(cargaTexto);
+  const repsIguais = herdada
+    ? mesmoTexto('repeticoes', repsTexto, herdada.repeticoes)
+    : !textoPreenchido(repsTexto);
+  if (cargaIgual && repsIguais) return null;
+  return { carga: cargaTexto, repeticoes: repsTexto, concluida: false };
+}
+
+export function camposVisiveis(base, toque, chave) {
+  if (toque && toque.chave === chave) {
+    return {
+      carga: toque.carga ?? '',
+      repeticoes: toque.repeticoes ?? '',
+      origemCarga: toque.origemCarga || 'vazia',
+      origemRepeticoes: toque.origemRepeticoes || 'vazia',
+      herdada: base?.herdada || null,
+      concluida: Boolean(base?.concluida),
+    };
+  }
+  return {
+    carga: base?.carga || '',
+    repeticoes: base?.repeticoes || '',
+    origemCarga: base?.origemCarga || 'vazia',
+    origemRepeticoes: base?.origemRepeticoes || 'vazia',
+    herdada: base?.herdada || null,
+    concluida: Boolean(base?.concluida),
+  };
+}
+
+export function gravacaoDaSerie(linhas, numero, carga, repeticoes, salva) {
+  if (salva?.concluida) return null;
+  const proposta = rascunhoManual(linhas, numero, carga, repeticoes);
+  const salvaCarga = salva ? String(salva.carga ?? '') : '';
+  const salvaReps = salva ? String(salva.repeticoes ?? '') : '';
+  if (!proposta) {
+    if (!textoPreenchido(salvaCarga) && !textoPreenchido(salvaReps)) return null;
+    return { carga: '', repeticoes: '', concluida: false };
+  }
+  if (mesmoTexto('carga', salvaCarga, proposta.carga) && mesmoTexto('repeticoes', salvaReps, proposta.repeticoes)) {
+    return null;
+  }
+  return proposta;
 }
 
 export function contarConcluidas(linhas) {

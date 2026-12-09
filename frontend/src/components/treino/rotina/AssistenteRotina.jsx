@@ -43,6 +43,7 @@ const AssistenteRotina = ({ rotinaAtiva, onFechar, onSalvo }) => {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
   const [troca, setTroca] = useState(null);
+  const [ajustesTroca, setAjustesTroca] = useState({});
   const [aviso, setAviso] = useState(null);
   const gerandoRef = useRef(false);
   const salvandoRef = useRef(false);
@@ -126,6 +127,7 @@ const AssistenteRotina = ({ rotinaAtiva, onFechar, onSalvo }) => {
         }
         const data = resultado.resposta?.data;
         setProposta(data);
+        setAjustesTroca({});
         setPersonalizacao(personalizacaoConfirmada(resultado.usada, data));
         if (data?.agenda?.modo === 'calendario') {
           setModoAgenda('calendario');
@@ -146,6 +148,9 @@ const AssistenteRotina = ({ rotinaAtiva, onFechar, onSalvo }) => {
     async (sessao, posicao) => api.alternativasPrevia({ ...montarCorpo(), sessao, posicao }),
     [montarCorpo],
   );
+  const marcarTroca = useCallback((sessao, posicao, estado) => {
+    setAjustesTroca((atual) => ({ ...atual, [`${sessao}:${posicao}`]: estado }));
+  }, []);
 
   const salvar = async (confirmarSubstituicao = false) => {
     if (!proposta?.assinatura || salvandoRef.current) return;
@@ -196,6 +201,7 @@ const AssistenteRotina = ({ rotinaAtiva, onFechar, onSalvo }) => {
         });
       } else if (codigo === 'previa_desatualizada' && error.response?.data?.proposta) {
         setProposta(error.response.data.proposta);
+        setAjustesTroca({});
         setErro('A proposta foi atualizada. Revise antes de salvar.');
       } else {
         setErro(mensagemDeErro(error, 'Não foi possível salvar a rotina.'));
@@ -286,6 +292,9 @@ const AssistenteRotina = ({ rotinaAtiva, onFechar, onSalvo }) => {
                   onAjustar={(destino) => setEtapa(destino === 'duracao' || destino === 'experiencia' ? 0 : 1)}
                   onSalvar={() => salvar(false)}
                   onTrocar={setTroca}
+                  onConsultar={carregarAlternativas}
+                  ajustesTroca={ajustesTroca}
+                  onMarcar={marcarTroca}
                 />
               )}
             </Etapa>
@@ -306,6 +315,10 @@ const AssistenteRotina = ({ rotinaAtiva, onFechar, onSalvo }) => {
           setTroca(null);
         }}
         onFechar={() => setTroca(null)}
+        onSemOpcoes={() => {
+          if (troca) marcarTroca(troca.sessao, troca.posicao, 'sem');
+          setTroca(null);
+        }}
         aplicando={gerando}
       />
 

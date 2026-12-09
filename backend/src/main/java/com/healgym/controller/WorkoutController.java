@@ -101,6 +101,16 @@ public class WorkoutController extends BaseController {
         : rotinas.perfilAtual(user);
   }
 
+  private List<Map<String, Object>> opcoesPara(
+      User user, Document workout, List<Map<String, Object>> itens, Map<String, Object> atual) {
+    if (motorNovo(workout)) {
+      return opcoesMotorNovo(user, workout, itens, atual);
+    }
+    PrescricaoPerfil.Configuracao cfg = prescricao(user);
+    return SessionPlanner.alternativas(
+        atual, itens, tempoDe(workout), cfg.rank, cfg.modo, rotinas.perfilAtual(user).preferencias);
+  }
+
   private List<Map<String, Object>> opcoesMotorNovo(
       User user, Document workout, List<Map<String, Object>> itens, Map<String, Object> atual) {
     try {
@@ -855,18 +865,46 @@ public class WorkoutController extends BaseController {
         throw message(404, "Exercício não encontrado neste treino");
       }
       completarPadrao(atual);
-      List<Map<String, Object>> opcoes;
-      if (motorNovo(workout)) {
-        opcoes = opcoesMotorNovo(user, workout, itens, atual);
-      } else {
-        PrescricaoPerfil.Configuracao cfg = prescricao(user);
-        opcoes =
-            SessionPlanner.alternativas(
-                atual, itens, tempoDe(workout), cfg.rank, cfg.modo, rotinas.perfilAtual(user).preferencias);
+      List<Map<String, Object>> opcoes = opcoesPara(user, workout, itens, atual);
+      Document execucao = execucoes.find(user.getId(), workout.getObjectId("_id"));
+      return ok(
+          Json.obj(
+              "success",
+              true,
+              "data",
+              opcoes,
+              "iniciado",
+              ExecucaoRegras.exercicioIniciado(execucao, uid),
+              "temSeriesConcluidas",
+              ExecucaoRegras.temSerieConcluida(execucao, uid)));
+    } catch (ApiException e) {
+      throw e;
+    } catch (Exception e) {
+      System.err.println("Erro ao buscar alternativas: " + e);
+      throw failure("Erro ao buscar alternativas", e);
+    }
+  }
+
+  @GetMapping("/{id}/substituicoes")
+  public ResponseEntity<Object> substituicoes(@PathVariable("id") String id, HttpServletRequest request) {
+    User user = auth.authenticate(request);
+
+    try {
+      Document workout = treinoDoUsuario(id, user);
+      List<Map<String, Object>> itens = itens(workout);
+      Document execucao = execucoes.find(user.getId(), workout.getObjectId("_id"));
+      List<Map<String, Object>> lista = new ArrayList<>();
+      for (int i = 0; i < itens.size(); i++) {
+        Map<String, Object> item = itens.get(i);
+        String itemUid = ExecucaoRegras.uidDe(item, i);
+        completarPadrao(item);
+        Map<String, Object> linha = new LinkedHashMap<>();
+        linha.put("uid", itemUid);
+        linha.put("opcoes", opcoesPara(user, workout, itens, item));
+        linha.put("iniciado", ExecucaoRegras.exercicioIniciado(execucao, itemUid));
+        lista.add(linha);
       }
-      boolean executado =
-          ExecucaoRegras.temSerieConcluida(execucoes.find(user.getId(), workout.getObjectId("_id")), uid);
-      return ok(Json.obj("success", true, "data", opcoes, "temSeriesConcluidas", executado));
+      return ok(Json.obj("success", true, "data", lista));
     } catch (ApiException e) {
       throw e;
     } catch (Exception e) {
@@ -885,8 +923,10 @@ public class WorkoutController extends BaseController {
         throw message(400, "Exercício inválido");
       }
       Document workout = treinoDoUsuario(id, user);
-      if (Boolean.TRUE.equals(workout.get("realizado"))) {
-        throw message(409, "Não é possível trocar exercícios de um treino concluído");
+      ObjectId workoutId = workout.getObjectId("_id");
+      String recusa = ExecucaoRegras.motivoRecusaTroca(workout, execucoes.find(user.getId(), workoutId), uid);
+      if (recusa != null) {
+        throw message(409, recusa);
       }
       rotinas.reservarExecucao(user, workout);
       Map<String, Object> body = body(request);
@@ -900,25 +940,15 @@ public class WorkoutController extends BaseController {
         throw message(404, "Exercício não encontrado neste treino");
       }
       completarPadrao(atual);
-      ObjectId workoutId = workout.getObjectId("_id");
-      boolean executado = ExecucaoRegras.temSerieConcluida(execucoes.find(user.getId(), workoutId), uid);
-      if (executado && !Boolean.TRUE.equals(body.get("confirmar"))) {
-        throw new ApiException(
-            409,
-            Json.obj(
-                "message",
-                "Este exercício já tem séries concluídas. Confirme para substituir; os registros feitos serão mantidos no histórico.",
-                "requerConfirmacao",
-                true));
+      String recusaDepois =
+          ExecucaoRegras.motivoRecusaTroca(workout, execucoes.find(user.getId(), workoutId), uid);
+      if (recusaDepois != null) {
+        throw message(409, recusaDepois);
       }
       boolean novoMotor = motorNovo(workout);
       PrescricaoPerfil.Configuracao cfg = prescricao(user);
       double tempo = tempoDe(workout);
-      List<Map<String, Object>> opcoes =
-          novoMotor
-              ? opcoesMotorNovo(user, workout, itens, atual)
-              : SessionPlanner.alternativas(
-                  atual, itens, tempo, cfg.rank, cfg.modo, rotinas.perfilAtual(user).preferencias);
+      List<Map<String, Object>> opcoes = opcoesPara(user, workout, itens, atual);
       Map<String, Object> escolhida = null;
       for (Map<String, Object> opcao : opcoes) {
         if (novoId.equals(opcao.get("exercicioId"))) {

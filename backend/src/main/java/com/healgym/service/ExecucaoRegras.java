@@ -313,6 +313,39 @@ public final class ExecucaoRegras {
     return false;
   }
 
+  public static boolean exercicioIniciado(Document execucao, String uid) {
+    if (uid == null) {
+      return false;
+    }
+    for (Document entrada : entradas(execucao)) {
+      if (!uid.equals(entrada.getString("uid"))) {
+        continue;
+      }
+      if (!seriesConcluidas(entrada).isEmpty()) {
+        return true;
+      }
+      Object aquecimento = entrada.get("aquecimento");
+      if (aquecimento instanceof Document
+          && Boolean.TRUE.equals(((Document) aquecimento).get("concluida"))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public static String motivoRecusaTroca(Document workout, Document execucao, String uid) {
+    if (workout != null && Boolean.TRUE.equals(workout.get("realizado"))) {
+      return "Não é possível trocar exercícios de um treino concluído";
+    }
+    if (execucao != null && "concluida".equals(execucao.getString("status"))) {
+      return "Não é possível trocar exercícios de um treino concluído";
+    }
+    if (exercicioIniciado(execucao, uid)) {
+      return "Este exercício já foi iniciado e não pode ser substituído.";
+    }
+    return null;
+  }
+
   @SuppressWarnings("unchecked")
   public static List<Document> entradas(Document execucao) {
     if (execucao == null || !(execucao.get("exercicios") instanceof List)) {

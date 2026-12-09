@@ -1,12 +1,24 @@
 import styled from 'styled-components';
+import { useState } from 'react';
 import { FiAlertCircle, FiRefreshCw } from 'react-icons/fi';
 import { agruparEmBlocos, rotuloEquipamento } from '../../utils/treinoExecucao';
 import { orientacaoDeCarga, textoAquecimento } from '../../utils/orientacaoFicha';
 import { simplificarTexto } from '../../utils/rotina';
+import { classificarRespostaAlternativas, estadoTrocaPrevia } from '../../utils/trocaExercicio';
 import { Aviso, Nota } from './ui';
 import VerExecucao from './VerExecucao';
 
-const SessaoDetalhe = ({ sessao, onTrocar, trocando = false, trocados = [], mostrarAvisos = true }) => {
+const SessaoDetalhe = ({
+  sessao,
+  onTrocar,
+  onConsultar,
+  ajustesTroca = {},
+  onMarcar,
+  trocando = false,
+  trocados = [],
+  mostrarAvisos = true,
+}) => {
+  const [consultando, setConsultando] = useState(null);
   const exercicios = Array.isArray(sessao?.exercicios) ? sessao.exercicios : [];
   const blocos = agruparEmBlocos(exercicios);
   const removidos = Array.isArray(sessao?.removidosPorTempo) ? sessao.removidosPorTempo : [];
@@ -24,6 +36,20 @@ const SessaoDetalhe = ({ sessao, onTrocar, trocando = false, trocados = [], most
               const carga = orientacaoDeCarga(exercicio.repeticoes, exercicio.rirAlvo);
               const aquecimento = textoAquecimento(exercicio, index);
               const trocado = trocados.includes(posicao);
+              const chave = `${sessao?.codigo}:${posicao}`;
+              const estado = onTrocar ? estadoTrocaPrevia(exercicio, ajustesTroca[chave]) : 'sem';
+              const repetirConsulta = async () => {
+                if (!onConsultar || consultando === posicao) return;
+                setConsultando(posicao);
+                try {
+                  const resposta = await onConsultar(sessao.codigo, posicao);
+                  onMarcar?.(sessao.codigo, posicao, classificarRespostaAlternativas(resposta));
+                } catch {
+                  onMarcar?.(sessao.codigo, posicao, 'erro');
+                } finally {
+                  setConsultando(null);
+                }
+              };
               return (
                 <Item key={exercicio.uid || `${sessao?.codigo}-${posicao}`}>
                   <Numero aria-hidden="true">{posicao}</Numero>
@@ -49,8 +75,18 @@ const SessaoDetalhe = ({ sessao, onTrocar, trocando = false, trocados = [], most
                       </Detalhe>
                     )}
                     <VerExecucao exercicio={exercicio} />
+                    {estado === 'erro' && (
+                      <FalhaTroca>
+                        <span>Não foi possível verificar as substituições.</span>
+                        {onConsultar && (
+                          <Trocar type="button" onClick={repetirConsulta} disabled={consultando === posicao}>
+                            <span>{consultando === posicao ? 'Verificando…' : 'Tentar de novo'}</span>
+                          </Trocar>
+                        )}
+                      </FalhaTroca>
+                    )}
                   </Info>
-                  {onTrocar && (
+                  {estado === 'tem' && onTrocar && (
                     <Trocar
                       type="button"
                       onClick={() => onTrocar(exercicio, posicao)}
@@ -185,6 +221,16 @@ const Detalhe = styled.span`
   color: rgba(224, 224, 224, 0.55);
   font-family: 'Cormorant', serif;
   font-size: 0.9rem;
+`;
+
+const FalhaTroca = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  color: var(--text-secondary);
+  font-family: 'Cormorant', serif;
+  font-size: 0.92rem;
 `;
 
 const Trocar = styled.button`

@@ -19,6 +19,9 @@ const EtapaPrevia = ({
   onAjustar,
   onSalvar,
   onTrocar,
+  onConsultar,
+  ajustesTroca,
+  onMarcar,
 }) => {
   const [aberta, setAberta] = useState(null);
   const reduzir = useReducedMotion();
@@ -158,6 +161,9 @@ const EtapaPrevia = ({
                       onTrocar={(exercicio, posicao) =>
                         onTrocar({ sessao: sessao.codigo, posicao, nome: exercicio.nome })
                       }
+                      onConsultar={onConsultar}
+                      ajustesTroca={ajustesTroca}
+                      onMarcar={onMarcar}
                       trocando={gerando}
                       trocados={(proposta.ajustes || [])
                         .filter((ajuste) => ajuste.sessao === sessao.codigo)

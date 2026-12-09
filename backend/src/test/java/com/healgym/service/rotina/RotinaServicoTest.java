@@ -238,6 +238,13 @@ class RotinaServicoTest {
     assertTrue(((List<?>) previa.get("sessoesEmAndamento")).isEmpty());
     assertFalse(((List<?>) previa.get("sessoes")).isEmpty());
     assertFalse(((List<?>) previa.get("explicacao")).isEmpty());
+    List<?> sessoesPrevia = (List<?>) previa.get("sessoes");
+    Map<?, ?> primeiraSessao = (Map<?, ?>) sessoesPrevia.get(0);
+    List<?> exerciciosPrevia = (List<?>) primeiraSessao.get("exercicios");
+    Map<?, ?> primeiroExercicio = (Map<?, ?>) exerciciosPrevia.get(0);
+    assertTrue(
+        primeiroExercicio.containsKey("temSubstituicao")
+            || "erro".equals(primeiroExercicio.get("substituicaoConsulta")));
 
     Map<String, Object> alternativasCorpo = corpo(usuario);
     alternativasCorpo.put("sessao", "A");

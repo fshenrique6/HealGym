@@ -62,10 +62,14 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (userData) => {
+  const requestRegistration = async (userData) => apiService.requestRegistration(userData);
+
+  const resendRegistration = async (email) => apiService.resendRegistrationCode(email);
+
+  const confirmRegistration = async (email, code) => {
     try {
       setLoading(true);
-      const response = await apiService.register(userData);
+      const response = await apiService.confirmRegistration(email, code);
       setUser(response.user);
       setIsAuthenticated(true);
       localStorage.setItem('user', JSON.stringify(response.user));
@@ -98,7 +102,9 @@ export const AuthProvider = ({ children }) => {
         loading,
         isAuthenticated,
         login,
-        register,
+        requestRegistration,
+        confirmRegistration,
+        resendRegistration,
         logout,
         updateUser,
         needsProfileSetup,

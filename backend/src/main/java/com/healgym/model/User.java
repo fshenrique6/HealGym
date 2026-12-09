@@ -119,6 +119,7 @@ public class User {
   private String emailChangeNewEmail;
   private int emailChangeAttempts;
   private Date emailChangeLastSent;
+  private Boolean emailVerified;
   private Profile profile = new Profile();
   private boolean profileSetupCompleted = false;
   private Date createdAt;
@@ -149,6 +150,10 @@ public class User {
     Double attempts = number(document.get("emailChangeAttempts"));
     user.emailChangeAttempts = attempts == null ? 0 : attempts.intValue();
     user.emailChangeLastSent = document.get("emailChangeLastSent", Date.class);
+    Object verificado = document.get("emailVerified");
+    if (verificado instanceof Boolean) {
+      user.emailVerified = (Boolean) verificado;
+    }
     user.profile = Profile.fromDocument(document.get("profile", Document.class));
     Boolean setup = document.getBoolean("profileSetupCompleted");
     user.profileSetupCompleted = setup != null && setup;
@@ -179,6 +184,7 @@ public class User {
       document.put("emailChangeAttempts", emailChangeAttempts);
     }
     putIfPresent(document, "emailChangeLastSent", emailChangeLastSent);
+    putIfPresent(document, "emailVerified", emailVerified);
     document.put("profile", profile.toDocument());
     document.put("profileSetupCompleted", profileSetupCompleted);
     putIfPresent(document, "createdAt", createdAt);
@@ -305,9 +311,24 @@ public class User {
     return token;
   }
 
+  public static String novoCodigo() {
+    return String.format("%06d", RANDOM.nextInt(1_000_000));
+  }
+
+  public static boolean codigoConfere(String hash, String code) {
+    if (hash == null || code == null) {
+      return false;
+    }
+    return MessageDigest.isEqual(
+        hash.getBytes(StandardCharsets.UTF_8), sha256(code).getBytes(StandardCharsets.UTF_8));
+  }
+
+  public static String hashSenha(String senha) {
+    return ENCODER.encode(senha);
+  }
+
   public String beginEmailChange(String newEmail) {
-    int value = RANDOM.nextInt(1_000_000);
-    String code = String.format("%06d", value);
+    String code = novoCodigo();
     emailChangeCodeHash = sha256(code);
     emailChangeExpires = new Date(System.currentTimeMillis() + 10L * 60 * 1000);
     emailChangeNewEmail = newEmail;
@@ -333,12 +354,20 @@ public class User {
   }
 
   public boolean matchesEmailChangeCode(String code) {
-    if (emailChangeCodeHash == null || code == null) {
-      return false;
-    }
-    return MessageDigest.isEqual(
-        emailChangeCodeHash.getBytes(StandardCharsets.UTF_8),
-        sha256(code).getBytes(StandardCharsets.UTF_8));
+    return codigoConfere(emailChangeCodeHash, code);
+  }
+
+  public boolean isEmailVerified() {
+    return emailVerified == null || emailVerified;
+  }
+
+  public void setEmailVerified(Boolean emailVerified) {
+    this.emailVerified = emailVerified;
+  }
+
+  public void setPasswordHash(String hash) {
+    this.password = hash;
+    this.passwordModified = false;
   }
 
   public String getEmailChangeNewEmail() {

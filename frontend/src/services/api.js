@@ -48,10 +48,17 @@ class ApiService {
     }
   }
 
-  async register(userData) {
-    const response = await this.request('/auth/register', {
+  async requestRegistration(userData) {
+    return this.request('/auth/register', {
       method: 'POST',
       body: JSON.stringify(userData),
+    });
+  }
+
+  async confirmRegistration(email, code) {
+    const response = await this.request('/auth/register/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
     });
 
     if (response.token) {
@@ -59,6 +66,13 @@ class ApiService {
     }
 
     return response;
+  }
+
+  async resendRegistrationCode(email) {
+    return this.request('/auth/register/resend', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
   }
 
   async login(credentials) {
@@ -268,10 +282,14 @@ class ApiService {
     return this.request(`/workouts/${id}/exercicios/${encodeURIComponent(uid)}/alternativas`);
   }
 
-  async swapExercise(id, uid, exercicioId, confirmar = false) {
+  async getWorkoutSubstitutions(id) {
+    return this.request(`/workouts/${id}/substituicoes`);
+  }
+
+  async swapExercise(id, uid, exercicioId) {
     return this.request(`/workouts/${id}/exercicios/${encodeURIComponent(uid)}/trocar`, {
       method: 'POST',
-      body: JSON.stringify({ exercicioId, confirmar }),
+      body: JSON.stringify({ exercicioId }),
     });
   }
 
