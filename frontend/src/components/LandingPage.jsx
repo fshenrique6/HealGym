@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import LoadingSpinner from './LoadingSpinner';
+import StatusBar from './StatusBar';
 
 const LandingPage = () => {
   const navigate = useNavigate();
@@ -93,6 +94,7 @@ const LandingPage = () => {
           </FeatureCard>
         </FeatureGrid>
       </Features>
+      <StatusBar />
     </Container>
   );
 };
